@@ -1,0 +1,281 @@
+<UserControl x:Class="QiyasSimulator.Studio.Views.SourcingTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:QiyasSimulator.App.Controls"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource QiyasFont}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- PANEL 1: BUILT-IN ZERO-SETUP GEMMA 4 E2B ENGINE CARD -->
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الذكاء الاصطناعي المدمج (Gemma 4 E2B)" FontSize="14.5" FontWeight="Bold" Foreground="#1E4166"/>
+                            <Border Background="#E8F2FC" BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Padding="8,1" Margin="10,0,0,0">
+                                <TextBlock Text="{Binding EngineStatusBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#1E4166"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding HardwareSummaryText}" FontSize="12" Foreground="#555555" Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox ItemsSource="{Binding ModelTiers}"
+                                  SelectedItem="{Binding SelectedModelTier}"
+                                  DisplayMemberPath="DisplayNameArabic"
+                                  Width="270"
+                                  Height="36"
+                                  VerticalContentAlignment="Center"
+                                  IsEnabled="{Binding CanToggleBuiltInEngine}"
+                                  Margin="0,0,10,0"/>
+
+                        <Button Content="{Binding EngineActionButtonLabel}"
+                                Style="{StaticResource CalmPrimaryButtonStyle}"
+                                Command="{Binding ToggleBuiltInEngineCommand}"
+                                IsEnabled="{Binding CanToggleBuiltInEngine}"
+                                MinWidth="185"/>
+
+                        <Button Content="إيقاف التنزيل"
+                                Style="{StaticResource CalmSecondaryButtonStyle}"
+                                Command="{Binding CancelRuntimeSetupCommand}"
+                                Visibility="{Binding IsSettingUpRuntime, Converter={StaticResource BoolToVis}}"
+                                Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Live Resumable Download / Startup Progress -->
+                <StackPanel Margin="0,10,0,0" Visibility="{Binding RuntimeSetupMessage, Converter={StaticResource StringNotEmptyToVis}}">
+                    <ProgressBar Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding RuntimeSetupPercent}"
+                                 IsIndeterminate="{Binding IsRuntimeSetupIndeterminate}"
+                                 Height="8"
+                                 Foreground="#4C7AA6"
+                                 Background="#E4EDF6"
+                                 Visibility="{Binding IsSettingUpRuntime, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="{Binding RuntimeSetupMessage}" FontSize="12" Foreground="#3872A3" FontWeight="Bold" Margin="0,4,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- PANEL 2: SOURCE PICKER & EXTRACTION CONTROLS -->
+        <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#D4DFE9" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel>
+                <!-- Row 1: Source Picker + Page Range + Extract Button -->
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                    <Button Content="اختيار ملف PDF" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding BrowsePdfCommand}" Margin="0,0,8,4"/>
+                    <Button Content="اختيار صور / لقطات" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding BrowseImagesCommand}" Margin="0,0,12,4"/>
+
+                    <TextBlock Text="{Binding SourceSummary}" VerticalAlignment="Center" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,14,4"/>
+
+                    <TextBlock Text="اسم المصدر:" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                    <TextBox Text="{Binding CustomSourceTag, UpdateSourceTrigger=PropertyChanged}" Width="150" Height="28" VerticalContentAlignment="Center" Margin="0,0,12,4"/>
+
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding IsPdfSource, Converter={StaticResource BoolToVis}}" Margin="0,0,12,4">
+                        <TextBlock Text="من صفحة:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox Text="{Binding StartPage}" Width="44" Height="28" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox Text="{Binding EndPage}" Width="44" Height="28" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                        <Button Content="الكل" Style="{StaticResource CalmSecondaryButtonStyle}" Padding="8,3" FontSize="12" Command="{Binding SelectAllPdfPagesCommand}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="نمط القراءة:" VerticalAlignment="Center" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,6,4"/>
+                    <ComboBox ItemsSource="{Binding LayoutModeOptions}"
+                              SelectedItem="{Binding SelectedLayoutMode}"
+                              DisplayMemberPath="DisplayNameArabic"
+                              Width="215"
+                              Height="30"
+                              VerticalContentAlignment="Center"
+                              Margin="0,0,0,4"/>
+                </WrapPanel>
+
+                <!-- Row 2: Run Queue + Progress -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Content="بدء الاستخراج" Style="{StaticResource CalmPrimaryButtonStyle}" Command="{Binding StartExtractionCommand}" IsEnabled="{Binding CanStartExtraction}" MinWidth="130" Margin="0,0,8,0"/>
+                        <Button Content="{Binding PauseButtonLabel}" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding TogglePauseCommand}" IsEnabled="{Binding IsRunning}" Margin="0,0,8,0"/>
+                        <Button Content="إلغاء" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding CancelExtractionCommand}" IsEnabled="{Binding IsRunning}" Margin="0,0,14,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <ProgressBar Minimum="0" Maximum="{Binding ProgressMax}" Value="{Binding ProgressValue}" Height="9" Foreground="#4C7AA6" Background="#E4EDF6"/>
+                        <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="#1E4166" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="2" Content="اعتماد وحفظ الكل" Style="{StaticResource CalmPrimaryButtonStyle}" Command="{Binding ApproveAllCommand}"/>
+                </Grid>
+
+                <!-- Collapsed Advanced Technical Controls (External Server / Log) -->
+                <Expander Header="إعدادات متقدمة وسجل التشغيل ▾" IsExpanded="False" Margin="0,10,0,0" Foreground="#3872A3" FontSize="12">
+                    <StackPanel Margin="0,8,0,0">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                            <CheckBox Content="استخدام المحرك المدمج تلقائياً (موصى به)" IsChecked="{Binding UseBuiltInGemma}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,14,4"/>
+                            <TextBlock Text="خادم خارجي:" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <ComboBox ItemsSource="{Binding ServerPresetNames}" SelectedItem="{Binding SelectedServerPreset}" Width="180" Height="26" Margin="0,0,8,4"/>
+                            <TextBox Text="{Binding BaseUrl}" Width="170" Height="26" FlowDirection="LeftToRight" VerticalContentAlignment="Center" Margin="0,0,8,4"/>
+                            <ComboBox ItemsSource="{Binding AvailableModels}" Text="{Binding ModelName}" IsEditable="True" Width="150" Height="26" FlowDirection="LeftToRight" Margin="0,0,8,4"/>
+                            <TextBlock Text="أقصى ضلع:" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                            <TextBox Text="{Binding MaxInferenceEdgePx}" Width="50" Height="26" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,4"/>
+                            <CheckBox Content="تنظيف العلامات المائية الباهتة" IsChecked="{Binding CleanFaintWatermarks}" VerticalAlignment="Center" Margin="0,0,10,4"/>
+                            <CheckBox Content="JSON Schema صارم" IsChecked="{Binding UseStrictJsonSchema}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                            <CheckBox Content="تعطيل التفكير" IsChecked="{Binding DisableThinking}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                            <Button Content="فحص الاتصال" Style="{StaticResource CalmSecondaryButtonStyle}" Padding="10,3" Command="{Binding TestConnectionCommand}" Margin="0,0,6,4"/>
+                            <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" FontWeight="Bold" Foreground="#3872A3"/>
+                        </WrapPanel>
+
+                        <TextBox Text="{Binding ExtractionLog, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 Height="90"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 Background="#F8FAFC"
+                                 VerticalScrollBarVisibility="Auto"
+                                 TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </Border>
+
+        <!-- PANEL 3: SPLIT-SCREEN VERIFICATION WORKBENCH -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="225"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1.15*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Extracted Queue -->
+            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#D4DFE9" BorderThickness="1" CornerRadius="4" Padding="8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="قائمة المراجعة" FontWeight="Bold" Foreground="#1E4166" Margin="4,0,0,8"/>
+                    <Button DockPanel.Dock="Bottom"
+                            Content="+ سؤال من نفس الصفحة"
+                            Style="{StaticResource CalmSecondaryButtonStyle}"
+                            FontSize="12"
+                            Padding="8,6"
+                            Command="{Binding DuplicatePageForManualEntryCommand}"
+                            Margin="0,8,0,0"/>
+                    <ListBox ItemsSource="{Binding Queue}" SelectedItem="{Binding SelectedItem}" BorderThickness="0" DisplayMemberPath="ListHeader"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Editor + Live ArabicMathPanel Preview -->
+            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#D4DFE9" BorderThickness="1" CornerRadius="4" Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding SelectedItem, Converter={StaticResource NullToVis}}">
+                    <StackPanel DataContext="{Binding SelectedItem}">
+                        <Border Background="#FFF8E1" BorderBrush="#F5C518" BorderThickness="1" Padding="8" Margin="0,0,0,10"
+                                Visibility="{Binding WarningMessage, Converter={StaticResource StringNotEmptyToVis}}">
+                            <TextBlock Text="{Binding WarningMessage}" Foreground="#7A5200" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <TextBlock Text="المجال:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Bold"/>
+                            <ComboBox ItemsSource="{Binding DataContext.DomainOptions, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Domain}" Width="84" Margin="0,0,10,0"/>
+                            <TextBlock Text="المهارة:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Bold"/>
+                            <TextBox Text="{Binding SubSkill, UpdateSourceTrigger=PropertyChanged}" Width="110" Height="26" Margin="0,0,10,0"/>
+                            <TextBlock Text="الصعوبة:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Bold"/>
+                            <TextBox Text="{Binding DifficultyTier}" Width="40" Height="26" TextAlignment="Center"/>
+                        </WrapPanel>
+
+                        <Border Background="#F7FAFD" BorderBrush="#C8DCF0" BorderThickness="1" CornerRadius="3" Padding="12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="معاينة فورية (كما ستظهر في محاكي قياس):" FontSize="11.5" FontWeight="Bold" Foreground="#3872A3" Margin="0,0,0,6"/>
+                                <controls:ArabicMathPanel MathText="{Binding StemText}" FontSize="15.5" Foreground="#1A1A1A"/>
+                                <Image Source="{Binding CroppedDiagramFullPath, Converter={StaticResource PathToImage}}"
+                                       MaxHeight="140" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                       Visibility="{Binding CroppedDiagramFullPath, Converter={StaticResource StringNotEmptyToVis}}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="نص السؤال:" FontSize="12.5" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,0,3"/>
+                        <TextBox Text="{Binding StemText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" Margin="0,0,0,8"/>
+
+                        <TextBlock Text="الاختيارات والإجابة الصحيحة:" FontSize="12.5" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <RadioButton Grid.Row="0" Grid.Column="0" GroupName="StudioVerifKey" Content="أ" VerticalAlignment="Center" Margin="0,0,8,6"
+                                         IsChecked="{Binding CorrectLabel, Converter={StaticResource EqToBool}, ConverterParameter=أ}"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding OptionA, UpdateSourceTrigger=PropertyChanged}" Height="28" Margin="0,0,0,6"/>
+
+                            <RadioButton Grid.Row="1" Grid.Column="0" GroupName="StudioVerifKey" Content="ب" VerticalAlignment="Center" Margin="0,0,8,6"
+                                         IsChecked="{Binding CorrectLabel, Converter={StaticResource EqToBool}, ConverterParameter=ب}"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding OptionB, UpdateSourceTrigger=PropertyChanged}" Height="28" Margin="0,0,0,6"/>
+
+                            <RadioButton Grid.Row="2" Grid.Column="0" GroupName="StudioVerifKey" Content="ج" VerticalAlignment="Center" Margin="0,0,8,6"
+                                         IsChecked="{Binding CorrectLabel, Converter={StaticResource EqToBool}, ConverterParameter=ج}"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding OptionC, UpdateSourceTrigger=PropertyChanged}" Height="28" Margin="0,0,0,6"/>
+
+                            <RadioButton Grid.Row="3" Grid.Column="0" GroupName="StudioVerifKey" Content="د" VerticalAlignment="Center" Margin="0,0,8,6"
+                                         IsChecked="{Binding CorrectLabel, Converter={StaticResource EqToBool}, ConverterParameter=د}"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding OptionD, UpdateSourceTrigger=PropertyChanged}" Height="28" Margin="0,0,0,6"/>
+                        </Grid>
+
+                        <TextBlock Text="نص استيعاب مقروء مشترك (اختياري):" FontSize="12.5" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,0,3"/>
+                        <TextBox Text="{Binding StimulusText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" Margin="0,0,0,8"/>
+
+                        <TextBlock Text="الشرح والحل:" FontSize="12.5" FontWeight="Bold" Foreground="#1E4166" Margin="0,0,0,3"/>
+                        <TextBox Text="{Binding ExplanationText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" Margin="0,0,0,12"/>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="اعتماد وحفظ في قاعدة البيانات"
+                                    Style="{StaticResource CalmPrimaryButtonStyle}"
+                                    Command="{Binding DataContext.ApproveSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Margin="0,0,10,0"/>
+                            <Button Content="تجاهل"
+                                    Style="{StaticResource CalmSecondaryButtonStyle}"
+                                    Command="{Binding DataContext.DiscardSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Original 300 DPI Page with Draggable Cropper -->
+            <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#D4DFE9" BorderThickness="1" CornerRadius="4" Padding="10">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Top"
+                              Content="إرفاق رسم هندسي (اسحب الإطار الأصفر للقص)"
+                              IsChecked="{Binding SelectedItem.HasDiagram}"
+                              FontWeight="Bold"
+                              Foreground="#1E4166"
+                              Margin="0,0,0,8"/>
+                    <controls:CropAdornerControl ImagePath="{Binding SelectedItem.MasterImagePath}"
+                                                 ShowCropBox="{Binding SelectedItem.HasDiagram}"
+                                                 BboxYMin="{Binding SelectedItem.BboxYMin, Mode=TwoWay}"
+                                                 BboxXMin="{Binding SelectedItem.BboxXMin, Mode=TwoWay}"
+                                                 BboxYMax="{Binding SelectedItem.BboxYMax, Mode=TwoWay}"
+                                                 BboxXMax="{Binding SelectedItem.BboxXMax, Mode=TwoWay}"
+                                                 CropCommitted="OnCropCommitted"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

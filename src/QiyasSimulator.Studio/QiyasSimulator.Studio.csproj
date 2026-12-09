@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>QiyasSimulator.Studio</RootNamespace>
+    <AssemblyName>QiyasSimulator.Studio</AssemblyName>
+    <AssemblyTitle>استوديو قياس للمصادر</AssemblyTitle>
+    <Product>استوديو قياس للمصادر</Product>
+    <Version>0.1.0</Version>
+    <FileVersion>0.1.0.0</FileVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QiyasSimulator.Core\QiyasSimulator.Core.csproj" />
+    <ProjectReference Include="..\QiyasSimulator.Data\QiyasSimulator.Data.csproj" />
+    <ProjectReference Include="..\QiyasSimulator.Ingestion\QiyasSimulator.Ingestion.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <PackageReference Include="WpfMath" Version="2.1.0" />
+  </ItemGroup>
+
+  <!-- Reuse shared RTL DirectWrite math panel, interactive cropper, and converters cleanly -->
+  <ItemGroup>
+    <Compile Include="..\QiyasSimulator.App\Controls\ArabicMathPanel.cs" Link="Controls\ArabicMathPanel.cs" />
+    <Compile Include="..\QiyasSimulator.App\Converters\CommonConverters.cs" Link="Converters\CommonConverters.cs" />
+    <Page Include="..\QiyasSimulator.App\Controls\CropAdornerControl.xaml" Link="Controls\CropAdornerControl.xaml" />
+    <Compile Include="..\QiyasSimulator.App\Controls\CropAdornerControl.xaml.cs" Link="Controls\CropAdornerControl.xaml.cs" />
+    <Page Include="..\QiyasSimulator.App\Resources\Converters.xaml" Link="Resources\Converters.xaml" />
+    <Page Include="..\QiyasSimulator.App\Resources\QiyasTheme.xaml" Link="Resources\QiyasTheme.xaml" />
+  </ItemGroup>
+</Project>

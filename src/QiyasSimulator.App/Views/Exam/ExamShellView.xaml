@@ -1,0 +1,950 @@
+<UserControl x:Class="QiyasSimulator.App.Views.Exam.ExamShellView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:QiyasSimulator.App.Controls"
+             FlowDirection="RightToLeft"
+             Background="#FFFFFF"
+             FontFamily="{StaticResource QiyasFont}"
+             DataContextChanged="OnExamDataContextChanged">
+
+    <Grid>
+        <!-- =================================================================== -->
+        <!-- MAIN 4-REGION QIYAS CBT SHELL                                       -->
+        <!-- =================================================================== -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <!-- Region 1: Top Steel-Blue Header Bar (40px) -->
+                <RowDefinition Height="40"/>
+                <!-- Region 2: Pale Ice-Blue Secondary Utility Toolbar (32px, conditional) -->
+                <RowDefinition Height="Auto"/>
+                <!-- Region 3: Pure Flat White Workspace (#FFFFFF) -->
+                <RowDefinition Height="*"/>
+                <!-- Region 4: Bottom Steel-Blue Action Bar (40px) -->
+                <RowDefinition Height="40"/>
+            </Grid.RowDefinitions>
+
+            <!-- REGION 1: TOP HEADER BAR (#6B96BF -> #4C7AA6) -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource QiyasBarGradientBrush}"
+                    BorderBrush="{StaticResource QiyasBarBorderBrush}"
+                    BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Top-Right in RTL: {ExamTitle} - {ExamineeName} -->
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding HeaderTitleText}"
+                               Foreground="#FFFFFF"
+                               FontSize="13.5"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"
+                               Margin="14,0,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <!-- Top-Left in RTL: Stacked Clock + Timer & List + Counter -->
+                    <StackPanel Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Margin="14,0,14,0"
+                                Visibility="{Binding ShowTimerAndProgress, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Viewbox Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Width="20" Height="20" Canvas.Left="2" Canvas.Top="2" Stroke="#FFFFFF" StrokeThickness="2"/>
+                                    <Path Data="M12,6 V12 L16,14" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="الوقت المتبقي " Foreground="{Binding TimerTextBrush}" FontSize="11.5"/>
+                            <TextBlock Text="{Binding RemainingTimeDisplay}" Foreground="{Binding TimerTextBrush}" FontSize="12" FontWeight="Bold"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,1,0,0"
+                                    Visibility="{Binding ShowProgressLine, Converter={StaticResource BoolToVis}}">
+                            <Viewbox Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M4,6 H20 M4,12 H20 M4,18 H20" Stroke="#FFFFFF" StrokeThickness="2.2" StrokeStartLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{Binding QuestionProgressDisplay}" Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- REGION 2: SECONDARY UTILITY TOOLBAR (#C8DCF0, 32px) -->
+            <Border Grid.Row="1"
+                    Height="32"
+                    Background="{StaticResource QiyasUtilityBarBrush}"
+                    BorderBrush="{StaticResource QiyasUtilityBorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Visibility="{Binding ShowUtilityBar, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Far-Right in RTL: Clean (المعادلات moved to bottom-right action bar) -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0"/>
+
+                    <!-- Far-Left in RTL: حجم الخط + تمييز السؤال للمراجعة + المسودة (Practice only) -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button Content="المسودة"
+                                Style="{StaticResource QiyasUtilityButtonStyle}"
+                                Margin="0,0,6,0"
+                                Command="{Binding ToggleScratchpadCommand}"
+                                Visibility="{Binding ShowScratchpadButton, Converter={StaticResource BoolToVis}}"/>
+
+                        <TextBlock Text="حجم الخط:"
+                                   Foreground="{StaticResource QiyasUtilityTextBrush}"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,5,0"/>
+                        <ComboBox ItemsSource="{Binding FontSizeOptions}"
+                                  SelectedItem="{Binding SelectedFontSizeOption}"
+                                  Width="86"
+                                  Height="23"
+                                  FontSize="12"
+                                  Foreground="{StaticResource QiyasUtilityTextBrush}"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,10,0"/>
+
+                        <Button Style="{StaticResource QiyasUtilityButtonStyle}"
+                                Command="{Binding ToggleFlagCommand}"
+                                Visibility="{Binding ShowFlagButton, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" Margin="0,0,5,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M5,3 V21" Stroke="#2B6CB0" StrokeThickness="2.2" StrokeStartLineCap="Round"/>
+                                        <Path Data="M5,4 H19 L16,9.5 L19,15 H5 Z"
+                                              Stroke="#2B6CB0"
+                                              StrokeThickness="2"
+                                              Fill="{Binding IsCurrentQuestionFlagged, Converter={StaticResource BoolToFlagFill}}"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="تمييز السؤال للمراجعة" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- REGION 3: PURE FLAT WHITE WORKSPACE (#FFFFFF) -->
+            <Grid Grid.Row="2" Background="#FFFFFF">
+
+                <!-- SCREEN 1: WELCOME SCREEN (شاشة الترحيب) -->
+                <Grid Visibility="{Binding IsWelcomePhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <StackPanel MaxWidth="760" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40">
+                        <TextBlock Text="مرحباً بك في اختبارات المركز الوطني للقياس على الحاسب الآلي"
+                                   Foreground="{StaticResource QiyasHeadingBlueBrush}"
+                                   FontSize="20"
+                                   FontWeight="Bold"
+                                   TextAlignment="Center"
+                                   Margin="0,0,0,34"/>
+
+                        <TextBlock Text="عزيزي الطالب/ عزيزتي الطالبة"
+                                   Foreground="#1A1A1A"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,16"/>
+
+                        <TextBlock Text="عند الدخول للاختبار، ضع السماعات للاستماع إلى الشرح التعريفي بتعليمات الاختبار."
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,14"/>
+
+                        <TextBlock Text="اضغط زر &quot;التالي&quot; في أسفل الشاشة لينقلك إلى تعليمات الاختبار ومحتويات شاشاته."
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,14"/>
+
+                        <TextBlock Text="للعلم: إن مدة هذه التعليمات عشر دقائق فقط، فإذا انتهت بدأ الاختبار آلياً."
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   FontWeight="Bold"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,28"/>
+
+                        <Button Content="تجربة الصوت"
+                                Style="{StaticResource CalmSecondaryButtonStyle}"
+                                HorizontalAlignment="Right"
+                                MinWidth="118"
+                                IsEnabled="{Binding CanPlayAudioCheck}"
+                                Command="{Binding PlayAudioCheckTestCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- SCREEN 2: EXAM METADATA SCREEN (شاشة بيانات الاختبار) -->
+                <Grid Visibility="{Binding IsMetadataPhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <StackPanel MaxWidth="760" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40">
+                        <TextBlock Text="{Binding ExamBlueprintTitle}"
+                                   Foreground="{StaticResource QiyasHeadingBlueBrush}"
+                                   FontSize="20"
+                                   FontWeight="Bold"
+                                   TextAlignment="Center"
+                                   Margin="0,0,0,34"/>
+
+                        <TextBlock Text="{Binding ExamineeWelcomeLine}"
+                                   Foreground="#1A1A1A"
+                                   FontSize="16.5"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,18"/>
+
+                        <TextBlock Text="{Binding MetadataLine1}"
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,14"/>
+
+                        <TextBlock Text="{Binding MetadataLine2}"
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,14"/>
+
+                        <TextBlock Text="مدة المراجعة لكل قسم داخلة ضمن الزمن المخصص له."
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   FontWeight="Bold"
+                                   LineHeight="28"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,18"/>
+
+                        <TextBlock Text="ملحوظة: إذا كان اسم الاختبار أو اسمك غير صحيح فالرجاء التراجع لتعديله قبل البدء."
+                                   Foreground="#555555"
+                                   FontSize="14"
+                                   LineHeight="24"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- SCREEN 3: QUESTION SCREEN (50/50 SPLIT WITH 4px #4C7AA6 DIVIDER) -->
+                <Grid Visibility="{Binding IsActiveQuestionPhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <!-- Column 0 = RIGHT Pane in RTL (Question & Choices) -->
+                            <ColumnDefinition Width="*"/>
+                            <!-- Solid 4px Vertical Divider (#4C7AA6) -->
+                            <ColumnDefinition Width="4"/>
+                            <!-- Column 2 = LEFT Pane in RTL (Instructions / Passage / Listening) -->
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- RIGHT PANE: Question Stem, Diagram, Circular Radio Choices -->
+                        <ScrollViewer x:Name="RightPaneScrollViewer"
+                                      Grid.Column="0"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      ScrollChanged="OnWorkspaceScrollChanged"
+                                      SizeChanged="OnWorkspaceSizeChanged"
+                                      Padding="34,28">
+                            <StackPanel>
+                                <controls:ArabicMathPanel MathText="{Binding QuestionStem}"
+                                                          FontSize="{Binding WorkspaceFontSize}"
+                                                          Foreground="#1A1A1A"
+                                                          LineHeight="30"
+                                                          Margin="0,0,0,22"/>
+
+                                <Image Source="{Binding QuestionDiagramFullPath, Converter={StaticResource PathToImage}}"
+                                       Stretch="Uniform"
+                                       MaxHeight="280"
+                                       MaxWidth="480"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,0,0,24"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       Visibility="{Binding QuestionDiagramFullPath, Converter={StaticResource StringNotEmptyToVis}}"/>
+
+                                <ItemsControl ItemsSource="{Binding CurrentChoices}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,10"
+                                                    Padding="8,8"
+                                                    Background="Transparent"
+                                                    Cursor="Hand"
+                                                    MouseLeftButtonUp="OnChoiceRowClicked">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <RadioButton Grid.Column="0"
+                                                                 GroupName="QiyasExamChoices"
+                                                                 IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                                 IsHitTestVisible="False"
+                                                                 VerticalAlignment="Center"
+                                                                 Margin="0,0,10,0"/>
+
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Label}"
+                                                               FontSize="{Binding DataContext.WorkspaceFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               FontWeight="Bold"
+                                                               Foreground="#1E4166"
+                                                               VerticalAlignment="Center"/>
+
+                                                    <controls:ArabicMathPanel Grid.Column="2"
+                                                                              MathText="{Binding OptionText}"
+                                                                              FontSize="{Binding DataContext.WorkspaceFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                              Foreground="#1A1A1A"
+                                                                              VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- CENTER 4px SOLID DIVIDER (#4C7AA6) -->
+                        <Border Grid.Column="1" Background="{StaticResource QiyasSplitDividerBrush}"/>
+
+                        <!-- LEFT PANE: Centered Category Header + Thin Line + Instructions / Passage / Audio -->
+                        <ScrollViewer x:Name="LeftPaneScrollViewer"
+                                      Grid.Column="2"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      ScrollChanged="OnWorkspaceScrollChanged"
+                                      SizeChanged="OnWorkspaceSizeChanged"
+                                      Padding="34,28">
+                            <StackPanel>
+                                <TextBlock Text="{Binding InstructionHeader}"
+                                           FontSize="16.5"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource QiyasHeadingBlueBrush}"
+                                           TextAlignment="Center"
+                                           Margin="0,0,0,10"/>
+
+                                <Border Height="1" Background="#B8CFE6" Margin="0,0,0,20"/>
+
+                                <controls:ArabicMathPanel MathText="{Binding InstructionText}"
+                                                          FontSize="{Binding WorkspaceFontSize}"
+                                                          Foreground="#1A1A1A"
+                                                          LineHeight="28"
+                                                          Margin="0,0,0,20"
+                                                          Visibility="{Binding InstructionText, Converter={StaticResource StringNotEmptyToVis}}"/>
+
+                                <!-- Listening Locked Auto-Play Panel (NO pause, NO seek, NO replay) -->
+                                <StackPanel Margin="0,8,0,20" Visibility="{Binding IsListeningItem, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding ListeningStatusText}"
+                                               FontSize="14.5"
+                                               FontWeight="Bold"
+                                               Foreground="#1E4166"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,10"/>
+                                    <ProgressBar Minimum="0"
+                                                 Maximum="100"
+                                                 Value="{Binding ListeningProgressPercent}"
+                                                 Height="12"
+                                                 Foreground="#4C7AA6"
+                                                 Background="#DCEAF7"
+                                                 IsHitTestVisible="False"/>
+                                </StackPanel>
+
+                                <!-- Reading Passage -->
+                                <StackPanel Visibility="{Binding StimulusPassage, Converter={StaticResource StringNotEmptyToVis}}">
+                                    <TextBlock Text="{Binding StimulusTitle}"
+                                               FontSize="16"
+                                               FontWeight="Bold"
+                                               Foreground="#1E4166"
+                                               Margin="0,0,0,12"
+                                               Visibility="{Binding StimulusTitle, Converter={StaticResource StringNotEmptyToVis}}"/>
+                                    <controls:ArabicMathPanel MathText="{Binding StimulusPassage}"
+                                                              FontSize="{Binding WorkspaceFontSize}"
+                                                              Foreground="#1A1A1A"
+                                                              LineHeight="32"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- Subtle One-Line Scroll-Gating Notice Above Bottom Bar -->
+                    <Border Grid.Row="1"
+                            Background="#F7FAFD"
+                            BorderBrush="#C8DCF0"
+                            BorderThickness="0,1,0,0"
+                            Padding="12,6"
+                            Visibility="{Binding IsScrollGateActive, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="يرجى التحريك إلى أسفل الشاشة لعرض كامل تفاصيل السؤال وتفعيل زر التالي."
+                                   Foreground="#1E4166"
+                                   FontSize="12.5"
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+                </Grid>
+
+                <!-- SCREEN 4: SECTION REVIEW SCREEN (شاشة المراجعة) -->
+                <Grid Visibility="{Binding IsSectionReviewPhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Pale-Blue Sub-Banner -->
+                    <Border Grid.Row="0" Background="#DCEAF7" BorderBrush="#B8CFE6" BorderThickness="0,0,0,1" Padding="24,8">
+                        <TextBlock Text="مراجعة القسم" FontSize="15" FontWeight="Bold" Foreground="#1E4166"/>
+                    </Border>
+
+                    <!-- Concise 3-Line Guide on Pure White -->
+                    <StackPanel Grid.Row="1" Margin="28,16,28,14">
+                        <TextBlock FontSize="13.5" Foreground="#1A1A1A" LineHeight="24" TextWrapping="Wrap">
+                            • تشير عبارة <Run Foreground="#CC2222" FontWeight="Bold">غير مكتمل</Run> باللون الأحمر إلى الأسئلة التي لم تُجب عنها بعد.
+                            <LineBreak/>
+                            • تشير <Run Foreground="#2B6CB0" FontWeight="Bold">أيقونة العلم الأزرق</Run> إلى الأسئلة التي ميّزتها للمراجعة.
+                            <LineBreak/>
+                            • انقر على أي سؤال للانتقال إليه مباشرة، أو اختر نوع المراجعة من الشريط السفلي.
+                        </TextBlock>
+
+                        <TextBlock Text="{Binding ReviewStatusNotice}"
+                                   Foreground="#1E4166"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Margin="0,8,0,0"
+                                   Visibility="{Binding ReviewStatusNotice, Converter={StaticResource StringNotEmptyToVis}}"/>
+                    </StackPanel>
+
+                    <!-- Section Title Strip (#DCEAF7) directly above 3-Column Grid -->
+                    <Border Grid.Row="2"
+                            Margin="28,0,28,0"
+                            Background="{StaticResource QiyasReviewHeaderBrush}"
+                            BorderBrush="{StaticResource QiyasReviewHeaderBorderBrush}"
+                            BorderThickness="1"
+                            Padding="14,7">
+                        <TextBlock Text="{Binding SectionTitleBanner}"
+                                   FontSize="14"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource QiyasUtilityTextBrush}"/>
+                    </Border>
+
+                    <!-- Clean 3-Column Grid (سؤال ١ .. سؤال N) -->
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="28,0,28,20">
+                        <Border BorderBrush="#B8CFE6" BorderThickness="1,0,1,1">
+                            <ItemsControl ItemsSource="{Binding ReviewGridItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" VerticalAlignment="Top"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Padding="14,10"
+                                                Background="#FFFFFF"
+                                                BorderBrush="#E2EBF3"
+                                                BorderThickness="0,0,1,1"
+                                                Cursor="Hand"
+                                                HorizontalContentAlignment="Stretch"
+                                                Command="{Binding DataContext.JumpToReviewQuestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding QuestionOrder}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="24"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Flag Icon: Blue if flagged, Faint Gray outline if not -->
+                                                <Viewbox Grid.Column="0" Width="14" Height="14">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M5,3 V21"
+                                                              Stroke="{Binding IsFlagged, Converter={StaticResource BoolToFlagStroke}}"
+                                                              StrokeThickness="2"/>
+                                                        <Path Data="M5,4 H19 L16,9.5 L19,15 H5 Z"
+                                                              Stroke="{Binding IsFlagged, Converter={StaticResource BoolToFlagStroke}}"
+                                                              StrokeThickness="1.8"
+                                                              Fill="{Binding IsFlagged, Converter={StaticResource BoolToFlagFill}}"/>
+                                                    </Canvas>
+                                                </Viewbox>
+
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding DisplayTitle}"
+                                                           FontSize="14"
+                                                           Foreground="#1E4166"
+                                                           VerticalAlignment="Center"/>
+
+                                                <TextBlock Grid.Column="2"
+                                                           Text="غير مكتمل"
+                                                           Foreground="{StaticResource QiyasIncompleteRedBrush}"
+                                                           FontSize="13"
+                                                           FontWeight="Bold"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="{Binding IsIncomplete, Converter={StaticResource BoolToVis}}"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- SCREEN 5: POST-EXAM SURVEY (شاشة الاستبيان) -->
+                <Grid Visibility="{Binding IsSurveyPhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="34,28">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SurveyStatement}"
+                                       FontSize="{Binding WorkspaceFontSize}"
+                                       Foreground="#1A1A1A"
+                                       TextWrapping="Wrap"
+                                       LineHeight="28"
+                                       Margin="0,0,0,22"/>
+
+                            <ItemsControl ItemsSource="{Binding SurveyChoices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="8,8" Margin="0,0,0,8" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="OnSurveyChoiceClicked">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="QiyasSurveyLikert"
+                                                             IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                             IsHitTestVisible="False"
+                                                             VerticalAlignment="Center"
+                                                             Margin="0,0,10,0"/>
+                                                <TextBlock Text="{Binding Label}"
+                                                           FontSize="{Binding DataContext.WorkspaceFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Column="1" Background="{StaticResource QiyasSplitDividerBrush}"/>
+
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="34,28">
+                        <StackPanel>
+                            <TextBlock Text="الاستبيان"
+                                       FontSize="16.5"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource QiyasHeadingBlueBrush}"
+                                       TextAlignment="Center"
+                                       Margin="0,0,0,10"/>
+                            <Border Height="1" Background="#B8CFE6" Margin="0,0,0,20"/>
+                            <TextBlock Text="يرجى الإجابة عن فقرات الاستبيان التالية. إجاباتك لا تؤثر على نتيجتك في الاختبار."
+                                       FontSize="{Binding WorkspaceFontSize}"
+                                       Foreground="#1A1A1A"
+                                       LineHeight="28"
+                                       TextWrapping="Wrap"/>
+                            <Button Content="تخطي الاستبيان"
+                                    Style="{StaticResource CalmSecondaryButtonStyle}"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,24,0,0"
+                                    Command="{Binding SkipSurveyCommand}"
+                                    Visibility="{Binding CanSkipSurvey, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- SCREEN 6: END EXAM SCREEN (شاشة إنهاء الاختبار) -->
+                <Grid Visibility="{Binding IsTerminationPhase, Converter={StaticResource BoolToVis}}" Background="#FFFFFF">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620" Margin="40">
+                        <TextBlock Text="انتهى الاختبار — المركز الوطني للقياس"
+                                   Foreground="{StaticResource QiyasHeadingBlueBrush}"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   TextAlignment="Center"
+                                   Margin="0,0,0,18"/>
+                        <TextBlock Text="اضغط على «إنهاء الاختبار» في أسفل يمين الشاشة لحفظ إجاباتك وعرض النتيجة."
+                                   Foreground="#1A1A1A"
+                                   FontSize="15.5"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- REGION 4: BOTTOM STEEL-BLUE ACTION BAR (40px, Flat Enterprise Links + 1px Dividers) -->
+            <Border Grid.Row="3"
+                    Background="{StaticResource QiyasBarGradientBrush}"
+                    BorderBrush="{StaticResource QiyasBarBorderBrush}"
+                    BorderThickness="0,1,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <!-- Column 0 = Bottom-Right in RTL -->
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <!-- Column 2 = Bottom-Left in RTL -->
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Far Bottom-Right: المعادلات (Quantitative Question) OR إنهاء المراجعة (Review) OR إنهاء الاختبار (End Exam) -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowFormulasButton, Converter={StaticResource BoolToVis}}">
+                            <Button Content="المعادلات"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding ToggleFormulasCommand}"/>
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsSectionReviewPhase, Converter={StaticResource BoolToVis}}">
+                            <Button Content="إنهاء المراجعة"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding RequestEndReviewCommand}"/>
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsTerminationPhase, Converter={StaticResource BoolToVis}}">
+                            <Button Content="إنهاء الاختبار"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding FinalizeAndExitExamCommand}"/>
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Bottom-Left: Flat Links Separated by Thin 1px Dividers -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Review Screen Filtered Traversal Links -->
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsSectionReviewPhase, Converter={StaticResource BoolToVis}}">
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                            <Button Content="مراجعة الكل"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding ReviewAllCommand}"/>
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                            <Button Content="مراجعة غير المكتمل"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding ReviewIncompleteCommand}"/>
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                            <Button Content="مراجعة المميز بعلامة"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    Command="{Binding ReviewFlaggedCommand}"/>
+                        </StackPanel>
+
+                        <!-- Welcome / Metadata / Question / Survey Traversal Links -->
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSectionReviewPhase}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsTerminationPhase}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowPreviousButton, Converter={StaticResource BoolToVis}}">
+                                <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                                <Button Content="السابق ►"
+                                        Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                        IsEnabled="{Binding CanNavigatePrevious}"
+                                        Command="{Binding NavigatePreviousCommand}"/>
+                            </StackPanel>
+
+                            <Rectangle Style="{StaticResource QiyasBarSeparatorStyle}"/>
+                            <Button Content="التالي ◄"
+                                    Style="{StaticResource QiyasFlatBarLinkStyle}"
+                                    IsEnabled="{Binding CanNavigateNext}"
+                                    Command="{Binding NavigateNextCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- =================================================================== -->
+        <!-- IN-WINDOW OVERLAY 1: DRAGGABLE FORMULAS PANEL (المعادلات)          -->
+        <!-- =================================================================== -->
+        <Grid Visibility="{Binding IsFormulasOpen, Converter={StaticResource BoolToVis}}"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+            <Border x:Name="FormulasFloatingPanel"
+                    Width="700"
+                    Height="520"
+                    Background="#FFFFFF"
+                    BorderBrush="#3B6791"
+                    BorderThickness="2">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="FormulasTransform" X="0" Y="0"/>
+                </Border.RenderTransform>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Draggable Steel-Blue Title Bar -->
+                    <Grid Grid.Row="0" Background="{StaticResource QiyasModalTitleGradientBrush}">
+                        <Thumb DragDelta="OnFormulasDragDelta" Cursor="SizeAll">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Rectangle Fill="Transparent"/>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                        <TextBlock Text="المعادلات"
+                                   Foreground="#FFFFFF"
+                                   FontSize="13.5"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Right"
+                                   Margin="0,0,12,0"
+                                   IsHitTestVisible="False"/>
+                        <Button Content="✕"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Margin="6,0,0,0"
+                                Width="24"
+                                Height="22"
+                                Background="#E6ECF2"
+                                Foreground="#1A2B3C"
+                                BorderBrush="#2A4B6C"
+                                BorderThickness="1"
+                                FontWeight="Bold"
+                                Cursor="Hand"
+                                Command="{Binding CloseFormulasCommand}"/>
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="#F4F8FC" BorderBrush="#C8DCF0" BorderThickness="0,0,0,1" Padding="14,8">
+                        <TextBlock Text="قد تفيدك بعض القوانين الهندسية الآتية التي درستها سابقاً في الإجابة عن أسئلة القدرات العامة، ويُقصد بها تيسير هذا الاختبار:"
+                                   Foreground="#1E4166"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- 2-Column Vector Formulas with 100% Eastern Arabic Numerals -->
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="12">
+                        <UniformGrid Columns="2">
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="نظرية فيثاغورس" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="$أ^٢ + ب^٢ = ج^٢$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="المثلث الثلاثيني الستيني (٣٠° - ٦٠° - ٩٠°)" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="الأضلاع: $س : س\sqrt{٣} : ٢س$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="المثلث القائم المتطابق الضلعين (٤٥° - ٤٥° - ٩٠°)" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="الأضلاع: $س : س : س\sqrt{٢}$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="الدائرة (نصف القطر نق)" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="المساحة $= ط \, نق^٢$ ، المحيط $= ٢ ط \, نق$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="مساحة المثلث" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="المساحة $= \frac{١}{٢} \times \text{القاعدة} \times \text{الارتفاع}$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="المستطيل ومتوازي الأضلاع" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="المستطيل $= \text{الطول} \times \text{العرض}$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="حجم المكعب والأسطوانة" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="المكعب $= ل^٣$ ، الأسطوانة $= ط \, نق^٢ \times ع$"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Margin="5" Padding="10" BorderBrush="#C8DCF0" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="الزوايا الأساسية" FontWeight="Bold" Foreground="#1E4166" FontSize="12.5" Margin="0,0,0,5"/>
+                                    <controls:ArabicMathPanel FontSize="14.5" MathText="الزاوية المستقيمة $= ١٨٠^\circ$ ، زوايا المثلث $= ١٨٠^\circ$"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- =================================================================== -->
+        <!-- IN-WINDOW OVERLAY 2: DRAGGABLE LCD SCRATCHPAD (المسودة - تدريب فقط) -->
+        <!-- =================================================================== -->
+        <Grid Visibility="{Binding IsScratchpadOpen, Converter={StaticResource BoolToVis}}"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+            <Border Width="520"
+                    Height="400"
+                    Background="#1C1F26"
+                    BorderBrush="#3B6791"
+                    BorderThickness="2">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="ScratchpadTransform" X="0" Y="0"/>
+                </Border.RenderTransform>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="40"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Background="#14171D">
+                        <Thumb DragDelta="OnScratchpadDragDelta" Cursor="SizeAll">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Rectangle Fill="Transparent"/>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+
+                        <!-- ONLY ONE Erase-All Button at Top-Center -->
+                        <Button Content="مسح الكل"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Width="104"
+                                Height="28"
+                                Background="#2B3240"
+                                Foreground="#A8E6CF"
+                                BorderBrush="#526078"
+                                BorderThickness="1"
+                                FontSize="12.5"
+                                FontWeight="Bold"
+                                Cursor="Hand"
+                                Click="OnEraseScratchpadClicked"/>
+
+                        <Button Content="✕"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Margin="8,0,0,0"
+                                Width="24"
+                                Height="24"
+                                Background="Transparent"
+                                Foreground="#8A96A8"
+                                BorderBrush="#3D4657"
+                                BorderThickness="1"
+                                Cursor="Hand"
+                                Command="{Binding CloseScratchpadCommand}"/>
+                    </Grid>
+
+                    <InkCanvas x:Name="ScratchpadInkCanvas"
+                               Grid.Row="1"
+                               Background="#1C1F26"
+                               EditingMode="Ink"
+                               EditingModeInverted="None">
+                        <InkCanvas.DefaultDrawingAttributes>
+                            <DrawingAttributes Color="#A8E6CF" Width="2.4" Height="2.4" FitToCurve="True"/>
+                        </InkCanvas.DefaultDrawingAttributes>
+                    </InkCanvas>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- =================================================================== -->
+        <!-- IN-WINDOW OVERLAY 3: EXACT PEARSON VUE / QIYAS CONFIRMATION MODAL   -->
+        <!-- =================================================================== -->
+        <Grid Background="#66000000"
+              Visibility="{Binding IsConfirmModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Width="490"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    BorderBrush="#3B6791"
+                    BorderThickness="2"
+                    Background="{StaticResource QiyasModalBodyBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Title Bar (#5E8BB6 -> #44729E) -->
+                    <Border Grid.Row="0" Background="{StaticResource QiyasModalTitleGradientBrush}" BorderBrush="#3B6791" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <TextBlock Text="{Binding ConfirmModalTitle}"
+                                       Foreground="#FFFFFF"
+                                       FontSize="13.5"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,0,12,0"/>
+                            <Button Content="✕"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    Margin="6,0,0,0"
+                                    Width="24"
+                                    Height="22"
+                                    Background="#E6ECF2"
+                                    Foreground="#1A2B3C"
+                                    BorderBrush="#2A4B6C"
+                                    BorderThickness="1"
+                                    FontWeight="Bold"
+                                    Cursor="Hand"
+                                    Command="{Binding ConfirmModalNoCommand}"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Body (#4B79A6) + Yellow Triangle (#F5C518) + Classic Win32 #E6ECF2 Buttons -->
+                    <StackPanel Grid.Row="1" Margin="20,18,20,18">
+                        <Grid Margin="0,0,0,20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Viewbox Grid.Column="0" Width="40" Height="40" VerticalAlignment="Top">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M1,21 H23 L12,2 Z" Fill="#F5C518" Stroke="#8C6E00" StrokeThickness="0.8"/>
+                                    <Rectangle Canvas.Left="11" Canvas.Top="9" Width="2" Height="6" Fill="#1A1A1A"/>
+                                    <Rectangle Canvas.Left="11" Canvas.Top="16.5" Width="2" Height="2" Fill="#1A1A1A"/>
+                                </Canvas>
+                            </Viewbox>
+
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding ConfirmModalMessage}"
+                                       Foreground="#FFFFFF"
+                                       FontSize="13.5"
+                                       LineHeight="22"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="نعم"
+                                    Style="{StaticResource QiyasWin32ModalButtonStyle}"
+                                    Margin="8,0"
+                                    Command="{Binding ConfirmModalYesCommand}"/>
+                            <Button Content="لا"
+                                    Style="{StaticResource QiyasWin32ModalButtonStyle}"
+                                    Margin="8,0"
+                                    Command="{Binding ConfirmModalNoCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,25 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.pdb
+*.cache
+
+# Local runtime data, SQLite databases & AI models
+Data/
+*.db
+*.db-shm
+*.db-wal
+*.gguf
+*.part
+
+# Local release exports & media scratch folders
+ReleaseExport/
+Video/
+publish/
+*.zip

@@ -1,0 +1,32 @@
+<Window x:Class="QiyasSimulator.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:hub="clr-namespace:QiyasSimulator.App.Views.Hub"
+        xmlns:exam="clr-namespace:QiyasSimulator.App.Views.Exam"
+        Title="محاكي قياس"
+        Width="1180"
+        Height="760"
+        MinWidth="960"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="#F4F7FA"
+        FontFamily="{StaticResource QiyasFont}"
+        Loaded="OnWindowLoaded"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+
+    <!-- Single-Window Root View Switcher (Zero Secondary Topmost Kiosk Windows!) -->
+    <Grid>
+        <hub:ExamLauncherView DataContext="{Binding Launcher}"
+                              Visibility="{Binding DataContext.IsLauncherVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
+        <hub:ImporterView DataContext="{Binding Importer}"
+                          Visibility="{Binding DataContext.IsImporterVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
+        <hub:AnalyticsView DataContext="{Binding Analytics}"
+                           Visibility="{Binding DataContext.IsResultsVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
+        <exam:ExamShellView DataContext="{Binding ActiveExamViewModel}"
+                            Visibility="{Binding DataContext.IsExamVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+    </Grid>
+</Window>

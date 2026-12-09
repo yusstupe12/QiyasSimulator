@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>QiyasSimulator.App</RootNamespace>
+    <AssemblyName>QiyasSimulator.App</AssemblyName>
+    <AssemblyTitle>محاكي اختبار قياس المحوسب</AssemblyTitle>
+    <Product>محاكي قياس المحوسب</Product>
+    <Version>0.1.0</Version>
+    <FileVersion>0.1.0.0</FileVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QiyasSimulator.Core\QiyasSimulator.Core.csproj" />
+    <ProjectReference Include="..\QiyasSimulator.Data\QiyasSimulator.Data.csproj" />
+    <ProjectReference Include="..\QiyasSimulator.Ingestion\QiyasSimulator.Ingestion.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="WpfMath" Version="2.1.0" />
+  </ItemGroup>
+</Project>
