@@ -150,8 +150,8 @@ public sealed partial class SourcingViewModel : ObservableObject
             if (IsSettingUpRuntime) return "جارٍ التجهيز...";
             if (IsBuiltInEngineRunning) return "إيقاف المحرك";
             return _embeddedRuntime.IsTierReadyOnDisk(SelectedModelTier.Tier)
-                ? "تشغيل Gemma الآن"
-                : "تجهيز وتشغيل Gemma تلقائياً";
+                ? "تشغيل المحرك الآن"
+                : "تجهيز وتشغيل المحرك تلقائياً";
         }
     }
 
@@ -321,7 +321,7 @@ public sealed partial class SourcingViewModel : ObservableObject
             var settings = await _embeddedRuntime.EnsureReadyAndStartAsync(SelectedModelTier.Tier, progress, _setupCts.Token);
             BaseUrl = settings.BaseUrl;
             ModelName = settings.Model;
-            StatusMessage = "محرك Gemma 4 E2B جاهز للعمل محلياً — يمكنك البدء في استخراج الأسئلة الآن ✓";
+            StatusMessage = "محرك الذكاء الاصطناعي المحلي جاهز للعمل — يمكنك البدء في استخراج الأسئلة الآن ✓";
             RefreshRuntimeStatus();
             return true;
         }

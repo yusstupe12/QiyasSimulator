@@ -67,33 +67,60 @@ public sealed class EmbeddedGemmaRuntime : IDisposable
 
     public string ResolveLlamaServerPath()
     {
-        // Support offline pre-bundled binary next to app executable first, then shared LocalAI\bin
-        string bundled = Path.Combine(AppContext.BaseDirectory, "LocalAI", "bin", "llama-server.exe");
-        if (File.Exists(bundled)) return bundled;
+        // 1) Pre-bundled engine inside Release package (_CommonRedist or LocalAI beside app or parent root)
+        string[] candidateDirs =
+        [
+            Path.Combine(AppContext.BaseDirectory, "LocalAI", "bin"),
+            Path.Combine(AppContext.BaseDirectory, "_CommonRedist", "LocalAI", "bin"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "_CommonRedist", "LocalAI", "bin")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "_CommonRedist", "LocalAI", "bin")),
+            BinDirectory
+        ];
 
-        string direct = Path.Combine(BinDirectory, "llama-server.exe");
-        if (File.Exists(direct)) return direct;
-
-        if (Directory.Exists(BinDirectory))
+        foreach (string dir in candidateDirs)
         {
-            var found = Directory.GetFiles(BinDirectory, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault();
-            if (!string.IsNullOrEmpty(found)) return found;
+            string direct = Path.Combine(dir, "llama-server.exe");
+            if (File.Exists(direct)) return direct;
+
+            if (Directory.Exists(dir))
+            {
+                var found = Directory.GetFiles(dir, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault();
+                if (!string.IsNullOrEmpty(found)) return found;
+            }
         }
 
-        return direct;
+        return Path.Combine(BinDirectory, "llama-server.exe");
     }
 
     public string ResolveModelPath(GemmaModelSpec spec)
     {
-        string bundled = Path.Combine(AppContext.BaseDirectory, "LocalAI", "models", spec.ModelFileName);
-        if (File.Exists(bundled)) return bundled;
+        string[] candidateDirs =
+        [
+            Path.Combine(AppContext.BaseDirectory, "LocalAI", "models"),
+            Path.Combine(AppContext.BaseDirectory, "_CommonRedist", "LocalAI", "models"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "_CommonRedist", "LocalAI", "models"))
+        ];
+        foreach (string dir in candidateDirs)
+        {
+            string p = Path.Combine(dir, spec.ModelFileName);
+            if (File.Exists(p)) return p;
+        }
         return Path.Combine(ModelsDirectory, spec.ModelFileName);
     }
 
     public string ResolveMmprojPath(GemmaModelSpec spec)
     {
-        string bundled = Path.Combine(AppContext.BaseDirectory, "LocalAI", "models", spec.MmprojFileName);
-        if (File.Exists(bundled)) return bundled;
+        string[] candidateDirs =
+        [
+            Path.Combine(AppContext.BaseDirectory, "LocalAI", "models"),
+            Path.Combine(AppContext.BaseDirectory, "_CommonRedist", "LocalAI", "models"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "_CommonRedist", "LocalAI", "models"))
+        ];
+        foreach (string dir in candidateDirs)
+        {
+            string p = Path.Combine(dir, spec.MmprojFileName);
+            if (File.Exists(p)) return p;
+        }
         return Path.Combine(ModelsDirectory, spec.MmprojFileName);
     }
 
@@ -151,52 +178,63 @@ public sealed class EmbeddedGemmaRuntime : IDisposable
 
             var spec = GemmaModelCatalog.GetSpec(tier);
 
-            // Step 1: Ensure llama-server.exe engine binary (~25-37 MB)
+            // Step 1: Ensure llama-server.exe engine binary (uses pre-bundled _CommonRedist\LocalAI\bin automatically!)
             string serverExe = ResolveLlamaServerPath();
             if (!File.Exists(serverExe))
             {
-                await DownloadAndExtractLlamaServerAsync(Hardware.UseGpuOffload, progress, ct);
+                // Always prefer Vulkan build when any Vulkan GPU (discrete OR integrated) exists; it also supports pure CPU!
+                await DownloadAndExtractLlamaServerAsync(Hardware.HasAnyVulkanGpu || Hardware.UseGpuOffload, progress, ct);
                 serverExe = ResolveLlamaServerPath();
                 if (!File.Exists(serverExe))
                     throw new InvalidOperationException("تعذّر العثور على ملف المحرك بعد فك الضغط.");
             }
 
-            // Step 2: Ensure Gemma 4 E2B Vision Projector (mmproj-F16.gguf, ~940 MB)
+            // Step 2: Ensure Vision Projector (mmproj-F16.gguf)
             string mmprojPath = ResolveMmprojPath(spec);
             if (!IsValidCompleteFile(mmprojPath, spec.MmprojSizeMb))
             {
                 await DownloadFileResumableAsync(
                     spec.MmprojDownloadUrl,
                     mmprojPath,
-                    "تنزيل وحدة الرؤية البصرية لـ Gemma",
+                    "تنزيل وحدة الرؤية البصرية للنموذج",
                     progress,
                     ct);
             }
 
-            // Step 3: Ensure Gemma 4 E2B GGUF weights (~2.8 - 3.2 GB)
+            // Step 3: Ensure Model GGUF weights
             string modelPath = ResolveModelPath(spec);
             if (!IsValidCompleteFile(modelPath, spec.ModelSizeMb))
             {
                 await DownloadFileResumableAsync(
                     spec.ModelDownloadUrl,
                     modelPath,
-                    $"تنزيل نموذج Gemma 4 E2B ({spec.DisplayNameArabic.Split('—')[0].Trim()})",
+                    $"تنزيل النموذج المحلي ({spec.DisplayNameArabic.Split('—')[0].Trim()})",
                     progress,
                     ct);
             }
 
-            // Step 4: Start llama-server silently with hardware-conscious memory caps
+            // Step 4: Start llama-server silently with smart hardware-matched GPU layer offload + automatic safe fallback
+            int targetGpuLayers = Hardware.GetRecommendedGpuLayersForTier(tier);
             progress?.Report(new RuntimeSetupProgress
             {
-                StageArabic = "جارٍ تشغيل نموذج Gemma 4 E2B محلياً في الخلفية...",
+                StageArabic = targetGpuLayers > 0
+                    ? "جارٍ تشغيل محرك الذكاء الاصطناعي مع تسريع البطاقة الرسومية (Vulkan)..."
+                    : "جارٍ تشغيل محرك الذكاء الاصطناعي محلياً على المعالج...",
                 Percent = 95,
                 IsIndeterminate = true
             });
 
-            bool started = await LaunchLlamaServerAsync(serverExe, modelPath, mmprojPath, useGpuOffload: Hardware.UseGpuOffload, ct);
+            bool started = await LaunchLlamaServerAsync(serverExe, modelPath, mmprojPath, gpuLayers: targetGpuLayers, ct);
+
+            // If full GPU offload failed (e.g., tight VRAM), try conservative partial offload before falling back to CPU
+            if (!started && targetGpuLayers > 12)
+            {
+                EmitLog("تعذّر التحميل الكامل على البطاقة الرسومية — جارٍ تجربة التسريع الجزئي...");
+                started = await LaunchLlamaServerAsync(serverExe, modelPath, mmprojPath, gpuLayers: 12, ct);
+            }
 
             // Automatic safe CPU fallback if Vulkan driver rejected GPU offload
-            if (!started && Hardware.UseGpuOffload)
+            if (!started && targetGpuLayers > 0)
             {
                 EmitLog("تعذّر التشغيل ببطاقة الرسوميات — جارٍ التحويل التلقائي للوضع الآمن على المعالج (CPU)...");
                 progress?.Report(new RuntimeSetupProgress
@@ -205,18 +243,18 @@ public sealed class EmbeddedGemmaRuntime : IDisposable
                     Percent = 96,
                     IsIndeterminate = true
                 });
-                started = await LaunchLlamaServerAsync(serverExe, modelPath, mmprojPath, useGpuOffload: false, ct);
+                started = await LaunchLlamaServerAsync(serverExe, modelPath, mmprojPath, gpuLayers: 0, ct);
             }
 
             if (!started)
-                throw new InvalidOperationException("تعذّر تشغيل المحرك المحلي لـ Gemma. تأكد من توفر مساحة ذاكرة كافية (4 جيجابايت فارغة على الأقل).");
+                throw new InvalidOperationException("تعذّر تشغيل المحرك المحلي. تأكد من تثبيت حزمة Visual C++ من مجلد _CommonRedist وتوفر ذاكرة كافية.");
 
             _activeTier = tier;
             _activeBaseUrl = $"http://127.0.0.1:{_activePort}/v1";
             _activeModelId = Path.GetFileNameWithoutExtension(modelPath);
 
-            progress?.Report(new RuntimeSetupProgress { StageArabic = "محرك Gemma 4 E2B جاهز للعمل محلياً ✓", Percent = 100 });
-            EmitLog($"✓ محرك Gemma 4 E2B يعمل الآن على {_activeBaseUrl}");
+            progress?.Report(new RuntimeSetupProgress { StageArabic = "محرك الذكاء الاصطناعي المحلي جاهز للعمل ✓", Percent = 100 });
+            EmitLog($"✓ المحرك المحلي ({_activeModelId}) يعمل الآن على {_activeBaseUrl}");
             return BuildActiveVlmSettings();
         }
         finally
@@ -242,20 +280,21 @@ public sealed class EmbeddedGemmaRuntime : IDisposable
         string serverExe,
         string modelPath,
         string mmprojPath,
-        bool useGpuOffload,
+        int gpuLayers,
         CancellationToken ct)
     {
         StopInternal();
 
         _activePort = FindFreeLoopbackPort(18421);
-        int gpuLayers = useGpuOffload ? 99 : 0;
 
         // Hardware-conscious flags:
         // - --parallel 1: single slot avoids multiplying KV cache across unused slots
-        // - --ctx-size 3072/4096: prevents Gemma 4's 128K default context from consuming 10+ GB RAM
+        // - --ctx-size 3072/4096: keeps RAM/VRAM footprint minimal on budget laptops
         // - --cache-type-k q8_0 --cache-type-v q8_0: cuts KV cache memory nearly in half
+        // - --no-mmproj-offload when gpuLayers==0 so vision encoder never touches broken GPU drivers in CPU mode
+        string mmprojFlag = gpuLayers <= 0 ? " --no-mmproj-offload" : string.Empty;
         string args =
-            $"-m \"{modelPath}\" --mmproj \"{mmprojPath}\" " +
+            $"-m \"{modelPath}\" --mmproj \"{mmprojPath}\"{mmprojFlag} " +
             $"--host 127.0.0.1 --port {_activePort} " +
             $"--ctx-size {Hardware.RecommendedContextTokens} " +
             $"--parallel 1 --batch-size 512 " +

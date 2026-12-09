@@ -1,16 +1,39 @@
 # محاكي اختبار قياس المحوسب — Qiyas CBT Simulator
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#)
+[![.NET](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4.svg)](#)
+
 <div dir="rtl">
 
-محاكي سطح مكتب أصلي لنظام ويندوز (`.NET 8` + `WPF` + `SQLite`) يطابق واجهة وتجربة اختبارات **المركز الوطني للقياس (ETEC / قياس)** المحوسبة باللغة العربية الكاملة (`RTL`)، مصمّم لكسر رهبة الاختبار عبر مطابقة الألوان والتوقيت وآليات التنقل والمراجعة وقفل الأقسام بدقة، مع **استوديو مستقل للمصادر** مدعوم بنموذج ذكاء اصطناعي محلي مدمج (**Gemma 4 E2B**) لاستخراج الأسئلة من ملفات PDF والصور دون الحاجة لأي إعدادات تقنية.
+محاكي سطح مكتب مفتوح المصدر لنظام ويندوز (`.NET 8` + `WPF` + `SQLite`) يطابق واجهة وتجربة اختبارات **المركز الوطني للقياس (ETEC / قياس)** المحوسبة باللغة العربية الكاملة (`RTL`)، مصمّم لكسر رهبة الاختبار عبر مطابقة الألوان والتوقيت وآليات التنقل والمراجعة وقفل الأقسام بدقة، مع **استوديو مستقل للمصادر** مدعوم بنماذج ذكاء اصطناعي محلية مدمجة (**Qwen3-VL 2B** للأجهزة الضعيفة/الاقتصادية و**Gemma 4 E2B** للأجهزة المتوسطة والقوية) لاستخراج الأسئلة من ملفات PDF والصور محلياً على جهازك.
 
 </div>
 
 ---
 
+## تنويه وإخلاء مسؤولية مهم | Important Disclaimer & Copyright Notice
+
+<div dir="rtl">
+
+> **تنويه مهم (حقوق الملكية الفكرية):**
+> - هذا المشروع هو **أداة محاكاة تعليمية مفتوحة المصدر فقط** لمحاكاة بيئة الاختبار المحوسب، وليس تابعاً أو معتمداً من المركز الوطني للقياس أو هيئة تقويم التعليم والتدريب (ETEC).
+> - **لا يوزّع هذا المستودع أو الحزمة التنفيذية أي تجميعات أو بنوك أسئلة أو ملفات PDF مملوكة لجهات خارجية أو محمية بحقوق نشر.**
+> - يجب على المستخدم توفير واستيراد مصادره وملفاته الدراسية الخاصة التي يملك حق استخدامها بشكل قانوني.
+> - الأسئلة القليلة المدمجة مبدئياً هي **أمثلة تجريبية أصلية** كُتبت خصيصاً لعرض آلية عمل المحاكي فور التشغيل.
+
+</div>
+
+> **Legal & Copyright Disclaimer:**
+> - This project is strictly an **independent, open-source educational CBT simulator** and is not affiliated with, endorsed by, or connected to ETEC / Qiyas.
+> - **No copyrighted question banks, third-party exam PDFs, or proprietary study sources are included or distributed** with this software. Users must obtain and import their own legally acquired study materials.
+> - The small set of built-in starter questions consists solely of original synthetic examples created to demonstrate the simulator interface out of the box.
+
+---
+
 ## المزايا الرئيسية | Key Features
 
-### 1. محاكي اختبار قياس (`QiyasSimulator.App`)
+### 1. محاكي اختبار قياس (`QiyasSimulator.exe`)
 - **محاكاة بصرية وسلوكية مطابقة (1:1 Qiyas CBT):**
   - واجهة عربية كاملة من اليمين إلى اليسار (`RTL`) مع أرقام عربية مشرقية (`٠١٢٣٤٥٦٧٨٩`) في جميع العدادات والأسئلة والنتائج.
   - الألوان والتصميم الكلاسيكي لاختبارات قياس (الشريط العلوي والسفلي الأزرق الفولاذي، شريط الأدوات الثانوي، الشاشة المقسومة 50/50، ونافذة تأكيد إنهاء المراجعة).
@@ -24,55 +47,31 @@
 - **مزايا القاعة الحقيقية والتدريب المرن:**
   - **وضع المحاكاة الحقيقية:** يطبق كافة القيود الصارمة للقاعة.
   - **وضع التدريب:** يتيح تخطي التعليمات/الاستبيان وتفعيل **المسودة الإلكترونية** (بزر «مسح الكل» فقط لمحاكاة اللوح الإلكتروني في قاعات قياس).
-  - نافذة **المعادلات** الهندسية العائمة (في أسفل يمين الشريط السفلي للأقسام الكمية).
+  - نافذة **المعادلات** الهندسية العائمة القابلة للسحب الآمن داخل حدود الشاشة (في أسفل يمين الشريط السفلي للأقسام الكمية).
   - محرك عرض رياضيات عربي أصلي عبر DirectWrite (`ArabicMathPanel`) مع دعم الكسور والجذور والأسس دون مربعات رموز مفقودة (`□□`).
   - دعم **قسم الاستماع** بتشغيل تلقائي لمرة واحدة فقط (`NAudio`) دون إيقاف أو تقديم أو إعادة.
-  - تفعيل إلزامي للتمرير (Scroll-Gating) عند تجاوز طول السؤال أو قطعة الاستيعاب لارتفاع الشاشة.
   - اختصار الطوارئ `Ctrl + Shift + Q` للخروج المبكر بأمان.
 
-### 2. استوديو قياس للمصادر (`QiyasSimulator.Studio`)
+### 2. استوديو قياس للمصادر (`QiyasStudio.exe`)
 - تطبيق مستقل يشترك تلقائياً في نفس قاعدة بيانات SQLite (`%LOCALAPPDATA%\QiyasSimulator\Data\qiyas.db`) مع محاكي قياس.
-- **ذكاء اصطناعي محلي مدمج بدون إعداد (`Gemma 4 E2B`):**
-  - يتعرف تلقائياً على مواصفات الجهاز (الذاكرة والبطاقة الرسومية) ويقترح أصغر نسخة متوازنة ودقيقة (`UD-Q3_K_XL` / `UD-Q4_K_XL` / `Q5_K_M`).
-  - ينزّل المحرك (`llama-server`) والنموذج تلقائياً لمرة واحدة فقط مع دعم إيقاف واستكمال التنزيل، وتشغيل تلقائي على المعالج كخيار احتياطي آمن.
+- **ذكاء اصطناعي محلي مدمج يراعي جميع الأجهزة (بما فيها الأجهزة الضعيفة):**
+  - يكتشف البطاقات الرسومية (المنفصلة والمدمجة الداعمة لـ Vulkan عبر DirectX DXGI) ومواصفات الذاكرة تلقائياً.
+  - يوفّر خياراً فائق السرعة وخفيفاً للأجهزة الاقتصادية واللابتوبات الضعيفة (**Qwen3-VL 2B • ١٫٨ جيجابايت**) أسرع بنحو 3 أضعاف، إلى جانب خيارات **Gemma 4 E2B** للأجهزة المتوسطة والقوية.
+  - محرك التشغيل المحلي (`llama-server` مع دعم Vulkan + CPU) ومكتبات `_CommonRedist` مدمجة مسبقاً داخل حزمة الإصدار.
 - **قراءة ذكية لملفات PDF والصور:**
-  - قص تلقائي ذكي لبطاقات الأسئلة وحذف الهوامش الفارغة والبنرات العلوية والسفلية لرفع وضوح الأسس والكسور والرسوم البيانية.
-  - تخطي تلقائي لصفحات الغلاف ونماذج الإجابات الفارغة.
+  - قص تلقائي ذكي لبطاقات الأسئلة وحذف الهوامش الفارغة والبنرات العلوية والسفلية، وتخطي صفحات الغلاف ونماذج الإجابات الفارغة.
   - محرر مراجعة تفاعلي مع قص مباشر للرسوم الهندسية والبيانية قبل الاعتماد في قاعدة البيانات.
-- **إدارة بنك الأسئلة وبناء نماذج الاختبارات:** تعديل وحذف وتصدير/استيراد حزم الأسئلة (`.zip` / `.json`) وإنشاء نماذج اختبارات مخصصة تظهر فوراً في المحاكي.
-
----
-
-## البنية البرمجية | Solution Architecture
-
-```text
-QiyasSimulator.sln
-└── src/
-    ├── QiyasSimulator.Core/        # Domain models, 6-phase ExamStateMachine, ExamAssembler, MST Router, Telemetry
-    ├── QiyasSimulator.Data/        # Local SQLite (WAL + FK), Repositories, Seed Data & Arabic Geometry Asset Generator
-    ├── QiyasSimulator.Ingestion/   # Smart PDF/Image Rasterizer, Gemma 4 E2B VLM Client, Embedded Runtime, Diagram Cropper
-    ├── QiyasSimulator.App/         # Native WPF Arabic RTL Qiyas CBT Simulator (Single-Window)
-    └── QiyasSimulator.Studio/      # Standalone Authoring Studio (Gemma Sourcing, Bank Manager, Blueprint Builder)
-```
-
-### التقنيات المستخدمة | Tech Stack
-- **C# (.NET 8.0) + WPF** (Native Windows Desktop — zero web wrappers)
-- **SQLite** (`Microsoft.Data.Sqlite`, WAL mode, foreign keys enforced)
-- **CommunityToolkit.Mvvm** + **Microsoft.Extensions.DependencyInjection**
-- **Native DirectWrite `ArabicMathPanel`** + **WpfMath** (advanced LaTeX fallback)
-- **NAudio** (single-shot non-scrubbable listening playback)
-- **PDFtoImage** (PDFium) + **SixLabors.ImageSharp** + **Embedded `llama.cpp` / Gemma 4 E2B**
 
 ---
 
 ## التشغيل والبناء | Getting Started
 
-### تشغيل النسخة الجاهزة (Release v0.1)
-1. حمّل ملف الإصدار `QiyasSimulator_v0.1_win-x64.zip` من صفحة **Releases**.
-2. فك الضغط وافتح:
-   - `تشغيل_محاكي_قياس.bat` لتشغيل محاكي الاختبار.
-   - `تشغيل_استوديو_المصادر.bat` لتشغيل استوديو المصادر واستيراد الأسئلة.
-*(لا يتطلب تثبيت .NET 8 — الحزمة مستقلة بالكامل لنظام Windows 10/11 64-bit.)*
+### تشغيل النسخة الجاهزة (Release v0.2)
+1. حمّل ملف الإصدار `QiyasSimulator_v0.2_win-x64.zip` من صفحة **Releases** وفك الضغط.
+2. شغّل مباشرة عبر ملفات `.exe` في المجلد الرئيسي (بدون ملفات `.bat` وبدون الحاجة لتثبيت `.NET 8`):
+   - **`QiyasSimulator.exe`** — لتشغيل محاكي الاختبار.
+   - **`QiyasStudio.exe`** — لتشغيل استوديو المصادر واستيراد أسئلتك الخاصة.
+3. *(اختياري على نسخ ويندوز الجديدة فقط)* إذا طلب النظام مكتبات Visual C++، شغّل المثبّت المرفق داخل `_CommonRedist\vcredist\vc_redist.x64.exe`.
 
 ### البناء من الكود المصدري | Build from Source
 يتطلب تثبيت [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) على نظام Windows:
@@ -89,7 +88,29 @@ dotnet run --project src\QiyasSimulator.Studio\QiyasSimulator.Studio.csproj -c R
 
 ---
 
+## البنية البرمجية | Solution Architecture
+
+```text
+QiyasSimulator.sln
+└── src/
+    ├── QiyasSimulator.Core/        # Domain models, 6-phase ExamStateMachine, ExamAssembler, MST Router, Telemetry
+    ├── QiyasSimulator.Data/        # Local SQLite (WAL + FK), Repositories, Seed Data & Arabic Geometry Asset Generator
+    ├── QiyasSimulator.Ingestion/   # Smart PDF/Image Rasterizer, DXGI GPU Profiler, Qwen3-VL / Gemma 4 E2B Runtime, Diagram Cropper
+    ├── QiyasSimulator.App/         # Native WPF Arabic RTL Qiyas CBT Simulator (Single-Window)
+    └── QiyasSimulator.Studio/      # Standalone Authoring Studio (AI Sourcing, Bank Manager, Blueprint Builder)
+```
+
+---
+
+## الترخيص | License
+
+هذا المشروع مفتوح المصدر ومرخّص بموجب **رخصة MIT** — راجع ملف [LICENSE](LICENSE) للتفاصيل الكاملة.
+
+This project is open source and licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+---
+
 ## المساهمون | Contributors
 
 - **[DrMouse (@yusstupe12)](https://github.com/yusstupe12)** — Project Creator, Direction, UX Testing & Domain Feedback
-- **Antigravity (Google DeepMind)** — Architecture, WPF/SQLite Implementation, Psychometric State Machine & Gemma 4 E2B Ingestion Pipeline
+- **Antigravity (Google DeepMind)** — Architecture, WPF/SQLite Implementation, Psychometric State Machine & Local VLM Ingestion Pipeline

@@ -7,7 +7,7 @@
              FontFamily="{StaticResource QiyasFont}"
              DataContextChanged="OnExamDataContextChanged">
 
-    <Grid>
+    <Grid x:Name="ExamRootGrid">
         <!-- =================================================================== -->
         <!-- MAIN 4-REGION QIYAS CBT SHELL                                       -->
         <!-- =================================================================== -->
@@ -673,7 +673,8 @@
         <!-- =================================================================== -->
         <Grid Visibility="{Binding IsFormulasOpen, Converter={StaticResource BoolToVis}}"
               HorizontalAlignment="Center"
-              VerticalAlignment="Center">
+              VerticalAlignment="Center"
+              IsVisibleChanged="OnFormulasOverlayVisibilityChanged">
             <Border x:Name="FormulasFloatingPanel"
                     Width="700"
                     Height="520"
@@ -690,15 +691,14 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Draggable Steel-Blue Title Bar -->
+                    <!-- Draggable Steel-Blue Title Bar (Parent-Space Mouse Capture — Zero RTL Drift) -->
                     <Grid Grid.Row="0" Background="{StaticResource QiyasModalTitleGradientBrush}">
-                        <Thumb DragDelta="OnFormulasDragDelta" Cursor="SizeAll">
-                            <Thumb.Template>
-                                <ControlTemplate TargetType="Thumb">
-                                    <Rectangle Fill="Transparent"/>
-                                </ControlTemplate>
-                            </Thumb.Template>
-                        </Thumb>
+                        <Border Background="Transparent"
+                                Cursor="SizeAll"
+                                MouseLeftButtonDown="OnFormulasDragMouseDown"
+                                MouseMove="OnFormulasDragMouseMove"
+                                MouseLeftButtonUp="OnFormulasDragMouseUp"
+                                LostMouseCapture="OnFormulasDragLostCapture"/>
                         <TextBlock Text="المعادلات"
                                    Foreground="#FFFFFF"
                                    FontSize="13.5"
@@ -798,8 +798,10 @@
         <!-- =================================================================== -->
         <Grid Visibility="{Binding IsScratchpadOpen, Converter={StaticResource BoolToVis}}"
               HorizontalAlignment="Center"
-              VerticalAlignment="Center">
-            <Border Width="520"
+              VerticalAlignment="Center"
+              IsVisibleChanged="OnScratchpadOverlayVisibilityChanged">
+            <Border x:Name="ScratchpadFloatingPanel"
+                    Width="520"
                     Height="400"
                     Background="#1C1F26"
                     BorderBrush="#3B6791"
@@ -814,13 +816,12 @@
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Background="#14171D">
-                        <Thumb DragDelta="OnScratchpadDragDelta" Cursor="SizeAll">
-                            <Thumb.Template>
-                                <ControlTemplate TargetType="Thumb">
-                                    <Rectangle Fill="Transparent"/>
-                                </ControlTemplate>
-                            </Thumb.Template>
-                        </Thumb>
+                        <Border Background="Transparent"
+                                Cursor="SizeAll"
+                                MouseLeftButtonDown="OnScratchpadDragMouseDown"
+                                MouseMove="OnScratchpadDragMouseMove"
+                                MouseLeftButtonUp="OnScratchpadDragMouseUp"
+                                LostMouseCapture="OnScratchpadDragLostCapture"/>
 
                         <!-- ONLY ONE Erase-All Button at Top-Center -->
                         <Button Content="مسح الكل"
