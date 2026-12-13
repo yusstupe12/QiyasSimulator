@@ -10,7 +10,6 @@ using QiyasSimulator.Core.Interfaces;
 using QiyasSimulator.Core.Models;
 using QiyasSimulator.Core.Utilities;
 using QiyasSimulator.Ingestion.Models;
-using QiyasSimulator.Ingestion.Runtime;
 using QiyasSimulator.Ingestion.Services;
 
 namespace QiyasSimulator.Studio.ViewModels;
@@ -25,7 +24,7 @@ public sealed partial class StudioVerificationItem : ObservableObject
 
     [ObservableProperty] private string _stimulusText = string.Empty;
     [ObservableProperty] private string _domain = "كمي";
-    [ObservableProperty] private string _subSkill = "هندسة";
+    [ObservableProperty] private string _subSkill = "حساب";
     [ObservableProperty] private int _difficultyTier = 3;
     [ObservableProperty] private string _instructionHeader = "أسئلة الاختيار من متعدد";
     [ObservableProperty] private string _instructionText = string.Empty;
@@ -65,95 +64,53 @@ public sealed partial class StudioVerificationItem : ObservableObject
 public sealed partial class SourcingViewModel : ObservableObject
 {
     private readonly PdfPageRasterizer _rasterizer;
-    private readonly GemmaVlmClient _vlmClient;
+    private readonly PythonVisionClient _visionClient;
     private readonly DiagramCropper _diagramCropper;
-    private readonly EmbeddedGemmaRuntime _embeddedRuntime;
     private readonly IQuestionBankRepository _questionRepo;
     private readonly IDataPathProvider _paths;
 
     private CancellationTokenSource? _cts;
-    private CancellationTokenSource? _setupCts;
     private TaskCompletionSource<bool>? _pauseTcs;
     private readonly StringBuilder _logBuilder = new();
     private readonly object _logLock = new();
 
     public SourcingViewModel(
         PdfPageRasterizer rasterizer,
-        GemmaVlmClient vlmClient,
+        PythonVisionClient visionClient,
         DiagramCropper diagramCropper,
-        EmbeddedGemmaRuntime embeddedRuntime,
         IQuestionBankRepository questionRepo,
         IDataPathProvider paths)
     {
         _rasterizer = rasterizer;
-        _vlmClient = vlmClient;
+        _visionClient = visionClient;
         _diagramCropper = diagramCropper;
-        _embeddedRuntime = embeddedRuntime;
         _questionRepo = questionRepo;
         _paths = paths;
 
-        _embeddedRuntime.LogLineEmitted += (_, line) => AppendLog(line);
+        _visionClient.LogLineEmitted += (_, line) => AppendLog(line);
 
-        ModelTiers = GemmaModelCatalog.AllTiers.ToList();
-        var alreadyDownloaded = _embeddedRuntime.DetectAnyDownloadedTier();
-        SelectedModelTier = ModelTiers.First(t => t.Tier == (alreadyDownloaded ?? _embeddedRuntime.Hardware.RecommendedTier));
-        HardwareSummaryText = _embeddedRuntime.Hardware.SummaryArabic;
-        MaxInferenceEdgePx = _embeddedRuntime.Hardware.RecommendedMaxImageEdgePx;
+        PythonExePath = _visionClient.PythonExecutablePath;
+        VisionScriptPath = _visionClient.ScriptPath;
 
-        foreach (string m in VlmSettings.RecommendedSmallModels)
-            AvailableModels.Add(m);
-
-        ServerPresetNames = VlmSettings.ServerPresets.Select(p => p.Name).ToList();
-        SelectedServerPreset = ServerPresetNames[0];
         LayoutModeOptions = VlmSettings.LayoutModeOptions.ToList();
         SelectedLayoutMode = LayoutModeOptions[0]; // AutoSmartCrop (default)
         DomainOptions = ["كمي", "لفظي", "استماع"];
-        ImageDetailOptions = ["high", "auto", "low"];
-
-        RefreshRuntimeStatus();
     }
 
     public ObservableCollection<StudioVerificationItem> Queue { get; } = new();
-    public ObservableCollection<string> AvailableModels { get; } = new();
-    public List<GemmaModelSpec> ModelTiers { get; }
     public List<LayoutModeOption> LayoutModeOptions { get; }
-    public List<string> ServerPresetNames { get; }
     public List<string> DomainOptions { get; }
-    public List<string> ImageDetailOptions { get; }
 
     public event EventHandler? DatabaseUpdated;
 
-    // --- Built-In Zero-Setup Gemma 4 E2B State ---
-    [ObservableProperty] private string _hardwareSummaryText = string.Empty;
-    [ObservableProperty] private GemmaModelSpec _selectedModelTier;
-    [ObservableProperty] private bool _useBuiltInGemma = true;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanToggleBuiltInEngine))]
-    private bool _isSettingUpRuntime;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EngineActionButtonLabel))]
-    private bool _isBuiltInEngineRunning;
-
-    [ObservableProperty] private string _engineStatusBadge = "غير مُشغّل";
-    [ObservableProperty] private string _runtimeSetupMessage = string.Empty;
-    [ObservableProperty] private double _runtimeSetupPercent;
-    [ObservableProperty] private bool _isRuntimeSetupIndeterminate;
-
-    public bool CanToggleBuiltInEngine => !IsSettingUpRuntime;
-
-    public string EngineActionButtonLabel
-    {
-        get
-        {
-            if (IsSettingUpRuntime) return "جارٍ التجهيز...";
-            if (IsBuiltInEngineRunning) return "إيقاف المحرك";
-            return _embeddedRuntime.IsTierReadyOnDisk(SelectedModelTier.Tier)
-                ? "تشغيل المحرك الآن"
-                : "تجهيز وتشغيل المحرك تلقائياً";
-        }
-    }
+    // --- Dedicated Python Vision Engine State ---
+    [ObservableProperty] private string _visionStatusBadge = "جارٍ الفحص...";
+    [ObservableProperty] private string _visionSummaryText = "محرك رؤية مخصص لمقارنة البكسلات والقوالب الرياضية (Pixel-to-ASCII) مع قراءة العربية محلياً بدون نماذج AI ثقيلة.";
+    [ObservableProperty] private bool _isCheckingEngine;
+    [ObservableProperty] private bool _isEngineReady;
+    [ObservableProperty] private string _pythonExePath = string.Empty;
+    [ObservableProperty] private string _visionScriptPath = string.Empty;
+    [ObservableProperty] private bool _cleanFaintWatermarks = true;
 
     // --- Source Selection (PDF or Images) ---
     [ObservableProperty] private string _selectedPdfPath = string.Empty;
@@ -165,29 +122,18 @@ public sealed partial class SourcingViewModel : ObservableObject
     [ObservableProperty] private int _startPage = 1;
     [ObservableProperty] private int _endPage = 10;
     [ObservableProperty] private LayoutModeOption _selectedLayoutMode;
-    [ObservableProperty] private bool _cleanFaintWatermarks = true;
-
-    // --- Advanced External Server Override (hidden inside collapsed Expander) ---
-    [ObservableProperty] private string _selectedServerPreset = string.Empty;
-    [ObservableProperty] private string _baseUrl = "http://localhost:11434/v1";
-    [ObservableProperty] private string _modelName = "gemma4:e2b";
-    [ObservableProperty] private bool _useStrictJsonSchema = true;
-    [ObservableProperty] private bool _disableThinking = true;
-    [ObservableProperty] private string _imageDetail = "high";
-    [ObservableProperty] private int _maxInferenceEdgePx = 1024;
-    [ObservableProperty] private string _connectionStatus = "غير مختبر";
 
     // --- Execution State ---
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartExtraction))]
     private bool _isRunning;
 
-    public bool CanStartExtraction => !IsRunning && !IsSettingUpRuntime && (IsPdfSource ? File.Exists(SelectedPdfPath) : SelectedImageFiles.Count > 0);
+    public bool CanStartExtraction => !IsRunning && (IsPdfSource ? File.Exists(SelectedPdfPath) : SelectedImageFiles.Count > 0);
 
     [ObservableProperty] private bool _isPaused;
     [ObservableProperty] private int _progressValue;
     [ObservableProperty] private int _progressMax = 100;
-    [ObservableProperty] private string _statusMessage = "اختر ملف PDF أو صوراً ثم اضغط «بدء الاستخراج» — سيعمل Gemma تلقائياً.";
+    [ObservableProperty] private string _statusMessage = "اختر ملف PDF أو صوراً ثم اضغط «بدء الاستخراج» — يعمل محرك الرؤية Python فوراً على المعالج.";
     [ObservableProperty] private string _extractionLog = string.Empty;
     [ObservableProperty] private StudioVerificationItem? _selectedItem;
 
@@ -196,66 +142,15 @@ public sealed partial class SourcingViewModel : ObservableObject
     partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonLabel));
     partial void OnSelectedPdfPathChanged(string value) => OnPropertyChanged(nameof(CanStartExtraction));
     partial void OnSelectedImageFilesChanged(List<string> value) => OnPropertyChanged(nameof(CanStartExtraction));
-    partial void OnIsSettingUpRuntimeChanged(bool value)
+
+    partial void OnPythonExePathChanged(string value)
     {
-        OnPropertyChanged(nameof(EngineActionButtonLabel));
-        OnPropertyChanged(nameof(CanStartExtraction));
+        _visionClient.PythonExecutablePath = value.Trim();
     }
 
-    partial void OnSelectedModelTierChanged(GemmaModelSpec value)
+    partial void OnVisionScriptPathChanged(string value)
     {
-        RefreshRuntimeStatus();
-    }
-
-    partial void OnSelectedServerPresetChanged(string value)
-    {
-        var preset = VlmSettings.ServerPresets.FirstOrDefault(p => p.Name == value);
-        if (!string.IsNullOrEmpty(preset.BaseUrl))
-        {
-            BaseUrl = preset.BaseUrl;
-            ModelName = preset.DefaultModel;
-        }
-    }
-
-    private void RefreshRuntimeStatus()
-    {
-        IsBuiltInEngineRunning = _embeddedRuntime.IsRunning;
-        bool onDisk = _embeddedRuntime.IsTierReadyOnDisk(SelectedModelTier.Tier);
-
-        EngineStatusBadge = IsBuiltInEngineRunning
-            ? "يعمل محلياً ✓"
-            : onDisk
-                ? "مثبّت وجاهز للتشغيل"
-                : "غير مثبّت (تنزيل لمرة واحدة فقط)";
-
-        OnPropertyChanged(nameof(EngineActionButtonLabel));
-    }
-
-    private VlmSettings BuildSettings()
-    {
-        if (UseBuiltInGemma && _embeddedRuntime.IsRunning)
-        {
-            var s = _embeddedRuntime.BuildActiveVlmSettings();
-            s.LayoutMode = SelectedLayoutMode.Mode;
-            s.CleanFaintWatermarks = CleanFaintWatermarks;
-            s.MaxInferenceLongestEdgePx = Math.Clamp(MaxInferenceEdgePx, 640, 1600);
-            s.UseStrictJsonSchema = UseStrictJsonSchema;
-            s.DisableThinking = DisableThinking;
-            s.ImageDetail = ImageDetail;
-            return s;
-        }
-
-        return new VlmSettings
-        {
-            BaseUrl = BaseUrl.Trim(),
-            Model = ModelName.Trim(),
-            UseStrictJsonSchema = UseStrictJsonSchema,
-            DisableThinking = DisableThinking,
-            ImageDetail = ImageDetail,
-            MaxInferenceLongestEdgePx = Math.Clamp(MaxInferenceEdgePx, 640, 1600),
-            LayoutMode = SelectedLayoutMode.Mode,
-            CleanFaintWatermarks = CleanFaintWatermarks
-        };
+        _visionClient.ScriptPath = value.Trim();
     }
 
     private void AppendLog(string line)
@@ -277,74 +172,62 @@ public sealed partial class SourcingViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ToggleBuiltInEngineAsync()
+    private async Task CheckVisionEngineAsync()
     {
-        if (IsSettingUpRuntime) return;
-
-        if (_embeddedRuntime.IsRunning)
-        {
-            _embeddedRuntime.Stop();
-            RuntimeSetupMessage = "تم إيقاف محرك Gemma المحلي وتحرير الذاكرة.";
-            RefreshRuntimeStatus();
-            return;
-        }
-
-        await EnsureBuiltInEngineStartedAsync();
-    }
-
-    [RelayCommand]
-    private void CancelRuntimeSetup()
-    {
-        _setupCts?.Cancel();
-    }
-
-    private async Task<bool> EnsureBuiltInEngineStartedAsync()
-    {
-        if (_embeddedRuntime.IsRunning && _embeddedRuntime.ActiveTier == SelectedModelTier.Tier)
-            return true;
-
-        _setupCts = new CancellationTokenSource();
-        IsSettingUpRuntime = true;
-        RuntimeSetupPercent = 0;
-        IsRuntimeSetupIndeterminate = false;
-        RuntimeSetupMessage = "جارٍ التحقق من ملفات المحرك والنموذج...";
-
-        var progress = new Progress<RuntimeSetupProgress>(p =>
-        {
-            RuntimeSetupMessage = p.StageArabic;
-            RuntimeSetupPercent = p.Percent;
-            IsRuntimeSetupIndeterminate = p.IsIndeterminate;
-        });
+        if (IsCheckingEngine) return;
+        IsCheckingEngine = true;
+        VisionStatusBadge = "جارٍ الفحص...";
 
         try
         {
-            var settings = await _embeddedRuntime.EnsureReadyAndStartAsync(SelectedModelTier.Tier, progress, _setupCts.Token);
-            BaseUrl = settings.BaseUrl;
-            ModelName = settings.Model;
-            StatusMessage = "محرك الذكاء الاصطناعي المحلي جاهز للعمل — يمكنك البدء في استخراج الأسئلة الآن ✓";
-            RefreshRuntimeStatus();
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            RuntimeSetupMessage = "تم إيقاف التنزيل مؤقتاً — يمكنك استكماله من نفس النقطة لاحقاً.";
-            RefreshRuntimeStatus();
-            return false;
-        }
-        catch (Exception ex)
-        {
-            RuntimeSetupMessage = $"تعذّر تجهيز المحرك المحلي: {ex.Message}";
-            AppendLog($"خطأ التجهيز: {ex.Message}");
-            RefreshRuntimeStatus();
-            return false;
+            _visionClient.PythonExecutablePath = PythonExePath.Trim();
+            _visionClient.ScriptPath = VisionScriptPath.Trim();
+
+            var info = await _visionClient.CheckHealthAsync();
+            IsEngineReady = info.Ok;
+
+            if (info.Ok)
+            {
+                VisionStatusBadge = "جاهز للعمل ✓";
+                VisionSummaryText = ArabicDigits.Convert(
+                    $"محرك الرؤية الهجين نشط (قوالب الشارات: {info.BadgeTemplates}، قوالب الأرقام والرياضيات: {info.MathTemplates}، الخطوط: {info.FontsLoaded}، OCR: {info.OcrLanguage}، تهيئة في {info.InitMs} مللي ثانية — بدون GPU).");
+                AppendLog($"✓ فحص محرك الرؤية ناجح: {info.Engine} ({info.InitMs}ms).");
+            }
+            else
+            {
+                VisionStatusBadge = "غير جاهز ✕";
+                VisionSummaryText = info.ErrorMessage;
+                AppendLog($"⚠ تعذّر فحص محرك الرؤية: {info.ErrorMessage}");
+            }
         }
         finally
         {
-            IsSettingUpRuntime = false;
-            IsRuntimeSetupIndeterminate = false;
-            _setupCts?.Dispose();
-            _setupCts = null;
+            IsCheckingEngine = false;
         }
+    }
+
+    [RelayCommand]
+    private void BrowsePythonExe()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختيار ملف python.exe",
+            Filter = "Python Executable (python.exe)|python.exe|All Files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+            PythonExePath = dlg.FileName;
+    }
+
+    [RelayCommand]
+    private void BrowseVisionScript()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختيار سكربت أداة الرؤية (qiyas_vision.py)",
+            Filter = "Python Script (*.py)|*.py"
+        };
+        if (dlg.ShowDialog() == true)
+            VisionScriptPath = dlg.FileName;
     }
 
     [RelayCommand]
@@ -365,7 +248,7 @@ public sealed partial class SourcingViewModel : ObservableObject
         {
             PdfTotalPages = _rasterizer.GetPageCount(SelectedPdfPath);
             StartPage = 1;
-            EndPage = Math.Min(PdfTotalPages, 10);
+            EndPage = PdfTotalPages;
             string name = Path.GetFileName(SelectedPdfPath);
             CustomSourceTag = Path.GetFileNameWithoutExtension(SelectedPdfPath);
             SourceSummary = ArabicDigits.Convert($"ملف PDF: {name} ({PdfTotalPages} صفحة)");
@@ -408,35 +291,12 @@ public sealed partial class SourcingViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task TestConnectionAsync()
-    {
-        ConnectionStatus = "جارٍ الفحص...";
-        var (ok, message, models) = await _vlmClient.TestConnectionAsync(BuildSettings());
-        ConnectionStatus = ok ? "متصل ✓" : "غير متصل ✕";
-        StatusMessage = message;
-        AppendLog(message);
-
-        if (models.Count > 0)
-        {
-            foreach (string m in models)
-            {
-                if (!AvailableModels.Contains(m))
-                    AvailableModels.Insert(0, m);
-            }
-        }
-    }
-
-    [RelayCommand]
     private async Task StartExtractionAsync()
     {
         if (!CanStartExtraction) return;
 
-        // Zero-knowledge 1-click flow: automatically download/start built-in Gemma if needed!
-        if (UseBuiltInGemma && !_embeddedRuntime.IsRunning)
-        {
-            bool ready = await EnsureBuiltInEngineStartedAsync();
-            if (!ready) return;
-        }
+        _visionClient.PythonExecutablePath = PythonExePath.Trim();
+        _visionClient.ScriptPath = VisionScriptPath.Trim();
 
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -446,13 +306,12 @@ public sealed partial class SourcingViewModel : ObservableObject
 
         try
         {
-            var settings = BuildSettings();
             string sourceLabel = string.IsNullOrWhiteSpace(CustomSourceTag)
                 ? (IsPdfSource ? Path.GetFileName(SelectedPdfPath) : "مصدر صور")
                 : CustomSourceTag.Trim();
 
-            StatusMessage = "جارٍ تحليل الصفحات والقص الذكي بدقة عالية...";
-            AppendLog($"بدء الاستخراج باستخدام {settings.Model} (نمط={SelectedLayoutMode.DisplayNameArabic}، أقصى ضلع={settings.MaxInferenceLongestEdgePx}px، تنظيف العلامات المائية={settings.CleanFaintWatermarks}).");
+            StatusMessage = "جارٍ تحويل الصفحات بدقة 300 DPI وتجهيز البطاقات...";
+            AppendLog($"بدء الاستخراج بمحرك Python Vision (نمط={SelectedLayoutMode.DisplayNameArabic}، تنظيف العلامات المائية={CleanFaintWatermarks}).");
 
             int safeStart = Math.Max(1, StartPage);
             int safeEnd = PdfTotalPages > 0 ? Math.Clamp(EndPage, 1, PdfTotalPages) : Math.Max(safeStart, EndPage);
@@ -461,11 +320,11 @@ public sealed partial class SourcingViewModel : ObservableObject
             EndPage = safeEnd;
 
             List<RasterizedTile> tiles = IsPdfSource
-                ? await _rasterizer.RasterizePagesAsync(SelectedPdfPath, StartPage, EndPage, settings.LayoutMode, settings.MaxInferenceLongestEdgePx, settings.CleanFaintWatermarks, ct)
-                : await _rasterizer.PrepareImageFilesAsync(SelectedImageFiles, settings.LayoutMode, settings.MaxInferenceLongestEdgePx, settings.CleanFaintWatermarks, ct);
+                ? await _rasterizer.RasterizePagesAsync(SelectedPdfPath, StartPage, EndPage, SelectedLayoutMode.Mode, 1280, cleanFaintWatermarks: false, ct)
+                : await _rasterizer.PrepareImageFilesAsync(SelectedImageFiles, SelectedLayoutMode.Mode, 1280, cleanFaintWatermarks: false, ct);
 
             ProgressMax = Math.Max(1, tiles.Count);
-            AppendLog($"تم تجهيز {tiles.Count} شريحة.");
+            AppendLog($"تم تجهيز {tiles.Count} شريحة بدقة عالية — جارٍ التحليل البصري...");
 
             int processed = 0;
             int skippedNonQuestion = 0;
@@ -481,8 +340,8 @@ public sealed partial class SourcingViewModel : ObservableObject
                     await _pauseTcs.Task.WaitAsync(ct);
                 }
 
-                StatusMessage = ArabicDigits.Convert($"جارٍ التحليل عبر Gemma: {tile.ColumnLabel} ({processed + 1} من {tiles.Count})");
-                var outcome = await _vlmClient.ExtractTileAsync(tile, settings, ct);
+                StatusMessage = ArabicDigits.Convert($"جارٍ التحليل البصري (Python Vision): {tile.ColumnLabel} ({processed + 1} من {tiles.Count})");
+                var outcome = await _visionClient.ExtractTileAsync(tile, CleanFaintWatermarks, ct);
 
                 if (outcome.Succeeded && outcome.ParsedResult is not null)
                 {
@@ -493,7 +352,6 @@ public sealed partial class SourcingViewModel : ObservableObject
                     }
                     else
                     {
-                        AppendLog($"✓ {tile.ColumnLabel}: تم استخراج {outcome.ParsedResult.Questions.Count} سؤال{(outcome.Retried ? " (بعد إعادة محاولة)" : "")}.");
                         foreach (var dto in outcome.ParsedResult.Questions)
                         {
                             var item = CreateVerificationItem(sourceLabel, tile, outcome.ParsedResult.StimulusText, dto);
@@ -505,7 +363,7 @@ public sealed partial class SourcingViewModel : ObservableObject
                 }
                 else
                 {
-                    AppendLog($"⚠ {tile.ColumnLabel}: {outcome.ErrorMessage ?? "تعذّر القراءة"} — أضيف للمراجعة اليدوية.");
+                    AppendLog($"⚠ {tile.ColumnLabel}: {outcome.ErrorMessage ?? "تعذّر التحليل البصري"} — أضيف للمراجعة اليدوية.");
                     var manual = new StudioVerificationItem
                     {
                         SourceName = sourceLabel,
@@ -513,7 +371,7 @@ public sealed partial class SourcingViewModel : ObservableObject
                         ColumnLabel = tile.ColumnLabel,
                         MasterImagePath = tile.MasterImagePath,
                         NeedsManualAttention = true,
-                        WarningMessage = outcome.ErrorMessage ?? "تعذّر الاستخراج التلقائي لهذه الشريحة — يمكنك الإدخال والقص يدوياً."
+                        WarningMessage = outcome.ErrorMessage ?? "تعذّر الاستخراج البصري لهذه الشريحة — يمكنك الإدخال والقص يدوياً."
                     };
                     Queue.Add(manual);
                     SelectedItem ??= manual;
@@ -524,7 +382,9 @@ public sealed partial class SourcingViewModel : ObservableObject
             }
 
             string skipNote = skippedNonQuestion > 0 ? $" (تم تخطي {skippedNonQuestion} صفحة غلاف/بدون أسئلة)" : string.Empty;
-            StatusMessage = ArabicDigits.Convert($"اكتمل الاستخراج! {extractedCount} سؤال جاهز للمراجعة{skipNote}.");
+            StatusMessage = ArabicDigits.Convert($"اكتمل الاستخراج البصري! {extractedCount} سؤال جاهز للمراجعة{skipNote}.");
+            VisionStatusBadge = "جاهز للعمل ✓";
+            IsEngineReady = true;
         }
         catch (OperationCanceledException)
         {
@@ -554,7 +414,6 @@ public sealed partial class SourcingViewModel : ObservableObject
         int ymax = hasBbox ? Math.Clamp(dto.DiagramBbox![2], 0, 1000) : 520;
         int xmax = hasBbox ? Math.Clamp(dto.DiagramBbox![3], 0, 1000) : 850;
 
-        // Filter out false-positive publisher/book-stack corner logos or whole-card boxes
         if (hasBbox && DiagramCropper.IsLikelyPublisherLogoBbox(ymin, xmin, ymax, xmax, tile.MasterWidth, tile.MasterHeight))
         {
             hasBbox = false;
@@ -600,7 +459,7 @@ public sealed partial class SourcingViewModel : ObservableObject
             CroppedDiagramRelativePath = croppedRel,
             CroppedDiagramFullPath = croppedFull,
             NeedsManualAttention = keyUnknown,
-            WarningMessage = keyUnknown ? "المصدر غير محلول ولم يتمكن النموذج من حسم الإجابة — يرجى مراجعة مفتاح الإجابة قبل الاعتماد." : null
+            WarningMessage = keyUnknown ? "يرجى تحديد مفتاح الإجابة الصحيحة قبل الاعتماد (المصدر غير محلول)." : null
         };
     }
 

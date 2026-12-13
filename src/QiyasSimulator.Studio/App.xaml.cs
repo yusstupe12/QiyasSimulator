@@ -1,11 +1,9 @@
-using System.Net.Http;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using QiyasSimulator.Core.Interfaces;
 using QiyasSimulator.Data;
 using QiyasSimulator.Data.Repositories;
 using QiyasSimulator.Data.Seeding;
-using QiyasSimulator.Ingestion.Runtime;
 using QiyasSimulator.Ingestion.Services;
 using QiyasSimulator.Studio.ViewModels;
 using QiyasSimulator.Studio.Views;
@@ -58,12 +56,10 @@ public partial class App : Application
         services.AddSingleton<SampleAssetGenerator>();
         services.AddSingleton<SeedDataGenerator>();
 
-        // Gemma 4 E2B & PDF/Image Ingestion Layer (with built-in zero-setup managed runtime)
-        services.AddSingleton<HttpClient>(_ => new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
-        services.AddSingleton<EmbeddedGemmaRuntime>();
+        // Dedicated Python Pixel-to-ASCII Vision + Arabic OCR Ingestion Layer
         services.AddSingleton<PdfPageRasterizer>();
         services.AddSingleton<DiagramCropper>();
-        services.AddSingleton<GemmaVlmClient>();
+        services.AddSingleton<PythonVisionClient>();
         services.AddSingleton<QuestionPackService>();
 
         // Studio ViewModels & Main Window

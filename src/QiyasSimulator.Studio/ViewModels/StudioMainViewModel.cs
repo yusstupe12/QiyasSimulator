@@ -41,6 +41,7 @@ public sealed partial class StudioMainViewModel : ObservableObject
         await RefreshHeaderStatsAsync();
         await BankManager.LoadAsync();
         await BlueprintBuilder.LoadAsync();
+        _ = Sourcing.CheckVisionEngineCommand.ExecuteAsync(null);
     }
 
     private async Task RefreshHeaderStatsAsync()

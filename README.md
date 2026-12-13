@@ -6,7 +6,7 @@
 
 <div dir="rtl">
 
-محاكي سطح مكتب مفتوح المصدر لنظام ويندوز (`.NET 8` + `WPF` + `SQLite`) يطابق واجهة وتجربة اختبارات **المركز الوطني للقياس (ETEC / قياس)** المحوسبة باللغة العربية الكاملة (`RTL`)، مصمّم لكسر رهبة الاختبار عبر مطابقة الألوان والتوقيت وآليات التنقل والمراجعة وقفل الأقسام بدقة، مع **استوديو مستقل للمصادر** مدعوم بنماذج ذكاء اصطناعي محلية مدمجة (**Qwen3-VL 2B** للأجهزة الضعيفة/الاقتصادية و**Gemma 4 E2B** للأجهزة المتوسطة والقوية) لاستخراج الأسئلة من ملفات PDF والصور محلياً على جهازك.
+محاكي سطح مكتب مفتوح المصدر لنظام ويندوز (`.NET 8` + `WPF` + `SQLite`) يطابق واجهة وتجربة اختبارات **المركز الوطني للقياس (ETEC / قياس)** المحوسبة باللغة العربية الكاملة (`RTL`)، مصمّم لكسر رهبة الاختبار عبر مطابقة الألوان والتوقيت وآليات التنقل والمراجعة وقفل الأقسام بدقة، مع **استوديو مستقل للمصادر** مدعوم بـ **محرك رؤية مخصص بـ Python (Pixel-to-ASCII Vision + Windows Arabic OCR)** لاستخراج الأسئلة والرسوم البيانية والمعادلات من ملفات PDF والصور فوريّاً على المعالج بدون نماذج AI ثقيلة أو بطاقة رسوميات.
 
 </div>
 
@@ -54,10 +54,10 @@
 
 ### 2. استوديو قياس للمصادر (`QiyasStudio.exe`)
 - تطبيق مستقل يشترك تلقائياً في نفس قاعدة بيانات SQLite (`%LOCALAPPDATA%\QiyasSimulator\Data\qiyas.db`) مع محاكي قياس.
-- **ذكاء اصطناعي محلي مدمج يراعي جميع الأجهزة (بما فيها الأجهزة الضعيفة):**
-  - يكتشف البطاقات الرسومية (المنفصلة والمدمجة الداعمة لـ Vulkan عبر DirectX DXGI) ومواصفات الذاكرة تلقائياً.
-  - يوفّر خياراً فائق السرعة وخفيفاً للأجهزة الاقتصادية واللابتوبات الضعيفة (**Qwen3-VL 2B • ١٫٨ جيجابايت**) أسرع بنحو 3 أضعاف، إلى جانب خيارات **Gemma 4 E2B** للأجهزة المتوسطة والقوية.
-  - محرك التشغيل المحلي (`llama-server` مع دعم Vulkan + CPU) ومكتبات `_CommonRedist` مدمجة مسبقاً داخل حزمة الإصدار.
+- **محرك رؤية مخصص بـ Python (`tools/qiyas_vision/`) بدون نماذج VLM ثقيلة:**
+  - يقارن البكسلات مباشرة بقوالب الحروف والأرقام والرموز الرياضية (285 قالب خطي وهندسي لشارات `أ / ب / ج / د` والأرقام المشرقية والكسور `\frac{a}{b}` والأسس `a^{b}`) إلى جانب قراءة النصوص العربية عبر محرك Windows WinRT `ar-SA` محلياً بدون إنترنت أو GPU.
+  - يزيل العلامات المائية متعددة الطبقات (أرقام المستخدم الملونة، شعارات الخلفية، وسطّر حقوق النشر الرمادية والحمراء) عبر فصل الألوان، ويكتشف الرسوم البيانية والجداول والأشكال الهندسية تلقائياً مع استبعاد شعارات دور النشر.
+  - يعمل بسرعة فائقة (~150–250 مللي ثانية للصفحة على المعالج، ~11 ثانية لملف من 55 صفحة) عبر عامل Python مستمر (`--worker`).
 - **قراءة ذكية لملفات PDF والصور:**
   - قص تلقائي ذكي لبطاقات الأسئلة وحذف الهوامش الفارغة والبنرات العلوية والسفلية، وتخطي صفحات الغلاف ونماذج الإجابات الفارغة.
   - محرر مراجعة تفاعلي مع قص مباشر للرسوم الهندسية والبيانية قبل الاعتماد في قاعدة البيانات.
@@ -66,11 +66,11 @@
 
 ## التشغيل والبناء | Getting Started
 
-### تشغيل النسخة الجاهزة (Release v0.2)
-1. حمّل ملف الإصدار `QiyasSimulator_v0.2_win-x64.zip` من صفحة **Releases** وفك الضغط.
+### تشغيل النسخة الجاهزة (Release v0.3)
+1. حمّل ملف الإصدار `QiyasSimulator_v0.3_win-x64.zip` من صفحة **Releases** وفك الضغط.
 2. شغّل مباشرة عبر ملفات `.exe` في المجلد الرئيسي (بدون ملفات `.bat` وبدون الحاجة لتثبيت `.NET 8`):
    - **`QiyasSimulator.exe`** — لتشغيل محاكي الاختبار.
-   - **`QiyasStudio.exe`** — لتشغيل استوديو المصادر واستيراد أسئلتك الخاصة.
+   - **`QiyasStudio.exe`** — لتشغيل استوديو المصادر بمحرك الرؤية Python Vision (لتجهيز بيئة Python لمرة واحدة شغّل `tools\qiyas_vision\setup_vision.bat` أو `pip install -r tools\qiyas_vision\requirements.txt`).
 3. *(اختياري على نسخ ويندوز الجديدة فقط)* إذا طلب النظام مكتبات Visual C++، شغّل المثبّت المرفق داخل `_CommonRedist\vcredist\vc_redist.x64.exe`.
 
 ### البناء من الكود المصدري | Build from Source
@@ -92,12 +92,14 @@ dotnet run --project src\QiyasSimulator.Studio\QiyasSimulator.Studio.csproj -c R
 
 ```text
 QiyasSimulator.sln
-└── src/
-    ├── QiyasSimulator.Core/        # Domain models, 6-phase ExamStateMachine, ExamAssembler, MST Router, Telemetry
-    ├── QiyasSimulator.Data/        # Local SQLite (WAL + FK), Repositories, Seed Data & Arabic Geometry Asset Generator
-    ├── QiyasSimulator.Ingestion/   # Smart PDF/Image Rasterizer, DXGI GPU Profiler, Qwen3-VL / Gemma 4 E2B Runtime, Diagram Cropper
-    ├── QiyasSimulator.App/         # Native WPF Arabic RTL Qiyas CBT Simulator (Single-Window)
-    └── QiyasSimulator.Studio/      # Standalone Authoring Studio (AI Sourcing, Bank Manager, Blueprint Builder)
+├── src/
+│   ├── QiyasSimulator.Core/        # Domain models, 6-phase ExamStateMachine, ExamAssembler, MST Router, Telemetry
+│   ├── QiyasSimulator.Data/        # Local SQLite (WAL + FK), Repositories, Seed Data & Arabic Geometry Asset Generator
+│   ├── QiyasSimulator.Ingestion/   # Smart PDF/Image Rasterizer, PythonVisionClient, Diagram Cropper & Pack Service
+│   ├── QiyasSimulator.App/         # Native WPF Arabic RTL Qiyas CBT Simulator (Single-Window)
+│   └── QiyasSimulator.Studio/      # Standalone Authoring Studio (Python Vision Sourcing, Bank Manager, Blueprint Builder)
+└── tools/
+    └── qiyas_vision/               # Dedicated Python Pixel-to-ASCII Vision, Watermark Separator, Card Segmenter & WinRT ar-SA OCR
 ```
 
 ---

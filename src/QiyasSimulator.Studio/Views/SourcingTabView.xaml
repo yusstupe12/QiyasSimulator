@@ -11,62 +11,38 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- PANEL 1: BUILT-IN ZERO-SETUP GEMMA 4 E2B ENGINE CARD -->
+        <!-- PANEL 1: DEDICATED PYTHON PIXEL-VISION ENGINE CARD -->
         <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,10">
-            <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="الذكاء الاصطناعي المحلي المدمج (Qwen3-VL / Gemma 4)" FontSize="14.5" FontWeight="Bold" Foreground="#1E4166"/>
-                            <Border Background="#E8F2FC" BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Padding="8,1" Margin="10,0,0,0">
-                                <TextBlock Text="{Binding EngineStatusBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#1E4166"/>
-                            </Border>
-                        </StackPanel>
-                        <TextBlock Text="{Binding HardwareSummaryText}" FontSize="12" Foreground="#555555" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="محرك الرؤية المخصص (Python Pixel-to-ASCII Vision + Arabic OCR)" FontSize="14.5" FontWeight="Bold" Foreground="#1E4166"/>
+                        <Border Background="#E8F2FC" BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Padding="8,1" Margin="10,0,0,0">
+                            <TextBlock Text="{Binding VisionStatusBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#1E4166"/>
+                        </Border>
                     </StackPanel>
-
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ComboBox ItemsSource="{Binding ModelTiers}"
-                                  SelectedItem="{Binding SelectedModelTier}"
-                                  DisplayMemberPath="DisplayNameArabic"
-                                  Width="315"
-                                  Height="36"
-                                  VerticalContentAlignment="Center"
-                                  IsEnabled="{Binding CanToggleBuiltInEngine}"
-                                  Margin="0,0,10,0"/>
-
-                        <Button Content="{Binding EngineActionButtonLabel}"
-                                Style="{StaticResource CalmPrimaryButtonStyle}"
-                                Command="{Binding ToggleBuiltInEngineCommand}"
-                                IsEnabled="{Binding CanToggleBuiltInEngine}"
-                                MinWidth="185"/>
-
-                        <Button Content="إيقاف التنزيل"
-                                Style="{StaticResource CalmSecondaryButtonStyle}"
-                                Command="{Binding CancelRuntimeSetupCommand}"
-                                Visibility="{Binding IsSettingUpRuntime, Converter={StaticResource BoolToVis}}"
-                                Margin="8,0,0,0"/>
-                    </StackPanel>
-                </Grid>
-
-                <!-- Live Resumable Download / Startup Progress -->
-                <StackPanel Margin="0,10,0,0" Visibility="{Binding RuntimeSetupMessage, Converter={StaticResource StringNotEmptyToVis}}">
-                    <ProgressBar Minimum="0"
-                                 Maximum="100"
-                                 Value="{Binding RuntimeSetupPercent}"
-                                 IsIndeterminate="{Binding IsRuntimeSetupIndeterminate}"
-                                 Height="8"
-                                 Foreground="#4C7AA6"
-                                 Background="#E4EDF6"
-                                 Visibility="{Binding IsSettingUpRuntime, Converter={StaticResource BoolToVis}}"/>
-                    <TextBlock Text="{Binding RuntimeSetupMessage}" FontSize="12" Foreground="#3872A3" FontWeight="Bold" Margin="0,4,0,0"/>
+                    <TextBlock Text="{Binding VisionSummaryText}" FontSize="12" Foreground="#555555" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-            </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="تنظيف العلامات المائية بالألوان"
+                              IsChecked="{Binding CleanFaintWatermarks}"
+                              VerticalAlignment="Center"
+                              FontWeight="Bold"
+                              Foreground="#1E4166"
+                              Margin="0,0,14,0"/>
+
+                    <Button Content="فحص المحرك"
+                            Style="{StaticResource CalmSecondaryButtonStyle}"
+                            Command="{Binding CheckVisionEngineCommand}"
+                            MinWidth="120"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- PANEL 2: SOURCE PICKER & EXTRACTION CONTROLS -->
@@ -122,22 +98,17 @@
                     <Button Grid.Column="2" Content="اعتماد وحفظ الكل" Style="{StaticResource CalmPrimaryButtonStyle}" Command="{Binding ApproveAllCommand}"/>
                 </Grid>
 
-                <!-- Collapsed Advanced Technical Controls (External Server / Log) -->
-                <Expander Header="إعدادات متقدمة وسجل التشغيل ▾" IsExpanded="False" Margin="0,10,0,0" Foreground="#3872A3" FontSize="12">
+                <!-- Collapsed Advanced Technical Controls (Python Paths & Live Log) -->
+                <Expander Header="إعدادات محرك Python وسجل التشغيل ▾" IsExpanded="False" Margin="0,10,0,0" Foreground="#3872A3" FontSize="12">
                     <StackPanel Margin="0,8,0,0">
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                            <CheckBox Content="استخدام المحرك المدمج تلقائياً (موصى به)" IsChecked="{Binding UseBuiltInGemma}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,14,4"/>
-                            <TextBlock Text="خادم خارجي:" VerticalAlignment="Center" Margin="0,0,6,4"/>
-                            <ComboBox ItemsSource="{Binding ServerPresetNames}" SelectedItem="{Binding SelectedServerPreset}" Width="180" Height="26" Margin="0,0,8,4"/>
-                            <TextBox Text="{Binding BaseUrl}" Width="170" Height="26" FlowDirection="LeftToRight" VerticalContentAlignment="Center" Margin="0,0,8,4"/>
-                            <ComboBox ItemsSource="{Binding AvailableModels}" Text="{Binding ModelName}" IsEditable="True" Width="150" Height="26" FlowDirection="LeftToRight" Margin="0,0,8,4"/>
-                            <TextBlock Text="أقصى ضلع:" VerticalAlignment="Center" Margin="0,0,4,4"/>
-                            <TextBox Text="{Binding MaxInferenceEdgePx}" Width="50" Height="26" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,4"/>
-                            <CheckBox Content="تنظيف العلامات المائية الباهتة" IsChecked="{Binding CleanFaintWatermarks}" VerticalAlignment="Center" Margin="0,0,10,4"/>
-                            <CheckBox Content="JSON Schema صارم" IsChecked="{Binding UseStrictJsonSchema}" VerticalAlignment="Center" Margin="0,0,8,4"/>
-                            <CheckBox Content="تعطيل التفكير" IsChecked="{Binding DisableThinking}" VerticalAlignment="Center" Margin="0,0,8,4"/>
-                            <Button Content="فحص الاتصال" Style="{StaticResource CalmSecondaryButtonStyle}" Padding="10,3" Command="{Binding TestConnectionCommand}" Margin="0,0,6,4"/>
-                            <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" FontWeight="Bold" Foreground="#3872A3"/>
+                            <TextBlock Text="مسار Python:" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <TextBox Text="{Binding PythonExePath, UpdateSourceTrigger=PropertyChanged}" Width="280" Height="26" FlowDirection="LeftToRight" VerticalContentAlignment="Center" Margin="0,0,6,4"/>
+                            <Button Content="استعراض" Style="{StaticResource CalmSecondaryButtonStyle}" Padding="8,2" Command="{Binding BrowsePythonExeCommand}" Margin="0,0,14,4"/>
+
+                            <TextBlock Text="مسار أداة الرؤية:" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <TextBox Text="{Binding VisionScriptPath, UpdateSourceTrigger=PropertyChanged}" Width="280" Height="26" FlowDirection="LeftToRight" VerticalContentAlignment="Center" Margin="0,0,6,4"/>
+                            <Button Content="استعراض" Style="{StaticResource CalmSecondaryButtonStyle}" Padding="8,2" Command="{Binding BrowseVisionScriptCommand}" Margin="0,0,6,4"/>
                         </WrapPanel>
 
                         <TextBox Text="{Binding ExtractionLog, Mode=OneWay}"

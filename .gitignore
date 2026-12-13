@@ -23,3 +23,8 @@ ReleaseExport/
 Video/
 publish/
 *.zip
+
+# Python Vision tool virtual environment & bytecode
+.venv/
+__pycache__/
+*.pyc

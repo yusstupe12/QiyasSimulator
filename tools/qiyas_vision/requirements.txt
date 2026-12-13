@@ -1,0 +1,11 @@
+opencv-python-headless>=4.10.0
+numpy>=2.0.0
+pillow>=11.0.0
+pymupdf>=1.25.0
+winrt-runtime>=3.0.0
+winrt-Windows.Foundation>=3.0.0
+winrt-Windows.Foundation.Collections>=3.0.0
+winrt-Windows.Globalization>=3.0.0
+winrt-Windows.Graphics.Imaging>=3.0.0
+winrt-Windows.Media.Ocr>=3.0.0
+winrt-Windows.Storage.Streams>=3.0.0
