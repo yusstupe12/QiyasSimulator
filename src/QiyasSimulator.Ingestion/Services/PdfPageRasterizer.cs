@@ -489,6 +489,7 @@ public sealed class PdfPageRasterizer
         int[] colInk = new int[w];
         int leftActiveRows = 0;
         int rightActiveRows = 0;
+        int anyActiveRows = 0;
         int mid = w / 2;
 
         contentImg.ProcessPixelRows(accessor =>
@@ -496,30 +497,33 @@ public sealed class PdfPageRasterizer
             for (int y = 0; y < h; y++)
             {
                 var row = accessor.GetRowSpan(y);
-                bool hasLeft = false;
-                bool hasRight = false;
+                int leftCount = 0;
+                int rightCount = 0;
                 for (int x = 0; x < w; x++)
                 {
                     if (IsSignificantInkPixel(row[x]))
                     {
                         colInk[x]++;
-                        if (x < mid - w * 0.06) hasLeft = true;
-                        else if (x > mid + w * 0.06) hasRight = true;
+                        if (x < mid - w * 0.06) leftCount++;
+                        else if (x > mid + w * 0.06) rightCount++;
                     }
                 }
+                bool hasLeft = leftCount >= 6;
+                bool hasRight = rightCount >= 6;
                 if (hasLeft) leftActiveRows++;
                 if (hasRight) rightActiveRows++;
+                if (hasLeft || hasRight) anyActiveRows++;
             }
         });
 
-        // Both halves must carry significant vertical content (prevents splitting single-column pages with a small side diagram)
-        if (leftActiveRows < h * 0.30 || rightActiveRows < h * 0.30)
+        // Both halves must carry significant text-bearing rows (handles both dense and sparse 2-column pages with a tall divider rule!)
+        if (anyActiveRows < 40 || leftActiveRows < anyActiveRows * 0.32 || rightActiveRows < anyActiveRows * 0.32)
             return null;
 
-        int searchStart = (int)(w * 0.42);
-        int searchEnd = (int)(w * 0.58);
-        int lowInkThreshold = Math.Max(3, (int)(h * 0.015));
-        int minGutterWidth = Math.Max(10, (int)(w * 0.015));
+        int searchStart = (int)(w * 0.37);
+        int searchEnd = (int)(w * 0.63);
+        int lowInkThreshold = Math.Max(3, (int)(h * 0.018));
+        int minGutterWidth = Math.Max(10, (int)(w * 0.014));
 
         int bestRunStart = -1;
         int bestRunLen = 0;
@@ -530,8 +534,8 @@ public sealed class PdfPageRasterizer
         for (int x = searchStart; x <= searchEnd; x++)
         {
             bool isLow = colInk[x] <= lowInkThreshold;
-            // Allow up to 4px thin printed vertical divider line inside a clean gutter
-            if (!isLow && curLen >= 4 && ruleAllowance < 4)
+            // Allow up to 12px printed vertical divider line/rule inside a clean 2-column gutter
+            if (!isLow && curLen >= 4 && ruleAllowance < 12)
             {
                 ruleAllowance++;
                 isLow = true;

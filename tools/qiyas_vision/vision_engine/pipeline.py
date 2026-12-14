@@ -35,9 +35,18 @@ import cv2
 import numpy as np
 
 from .ascii_glyph_matcher import EASTERN_DIGITS, TO_EASTERN, AsciiGlyphMatcher
-from .card_segmenter import CardSegmentation, Rect, segment_card
+from .card_segmenter import (
+    CardSegmentation,
+    Rect,
+    detect_two_column_split_x,
+    find_card_rect,
+    segment_card,
+    split_stacked_rich_card_bands,
+)
 from .watermark_cleaner import clean_card_watermarks
 from .winrt_ocr import OcrLine, WinRtArabicOcr
+
+MAX_WORK_EDGE = 1650  # Budget-PC friendly working resolution cap (~2.5x lower RAM & ~2x faster CPU!)
 
 NON_QUESTION_KEYWORDS = (
     "نموذج الإجابات",
@@ -179,25 +188,118 @@ class QiyasVisionPipeline:
 
     def process_bgr(self, bgr: np.ndarray, clean_watermarks: bool = True) -> dict[str, Any]:
         t0 = time.perf_counter()
-        seg = segment_card(bgr, self.matcher)
 
-        if seg.is_rich_card:
-            result = self._extract_rich_card(bgr, seg, clean_watermarks)
-            mode = f"rich_card:{seg.layout_type}"
+        # Budget-PC efficiency: cap oversized 300 DPI full pages to <= 1650px longest edge.
+        # Normalized diagram_bbox (0..1000) remains 1:1 with the full 300 DPI master image!
+        h0, w0 = bgr.shape[:2]
+        longest = max(h0, w0)
+        if longest > MAX_WORK_EDGE:
+            sc = MAX_WORK_EDGE / float(longest)
+            work = cv2.resize(
+                bgr,
+                (max(1, int(round(w0 * sc))), max(1, int(round(h0 * sc)))),
+                interpolation=cv2.INTER_AREA,
+            )
         else:
-            result = self._extract_general_document(bgr, seg, clean_watermarks)
-            mode = "general_document"
+            work = bgr
+
+        result, mode, seg_meta = self._process_region_recursive(work, clean_watermarks, depth=0)
 
         elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
         result["vision_meta"] = {
-            "engine": "qiyas_vision_hybrid_v1",
+            "engine": "qiyas_vision_hybrid_v2",
             "mode": mode,
             "elapsed_ms": elapsed_ms,
-            "has_diagram": bool(seg.diagram_bbox_norm is not None),
-            "badge_scores": {k: round(v.confidence, 3) for k, v in seg.option_badges.items()},
-            "ascii_layout": seg.ascii_layout_map,
+            "has_diagram": any(q.get("diagram_bbox") is not None for q in result.get("questions", [])),
+            **seg_meta,
         }
         return result
+
+    def _process_region_recursive(
+        self,
+        bgr: np.ndarray,
+        clean_watermarks: bool,
+        depth: int,
+    ) -> tuple[dict[str, Any], str, dict[str, Any]]:
+        """Process a single card, stacked multi-card column, 2-column RTL page, or plain-text Qiyas sheet."""
+        h, w = bgr.shape[:2]
+
+        # 1. Check if this is an unsplit 2-column RTL page FIRST when depth == 0 and NOT a single rich card!
+        #    WAIT: check single rich card first ONLY if there aren't 2+ stacked rich cards or 2 side-by-side columns!
+        if depth == 0:
+            # First check if a full page has a clear 2-column vertical gutter (with 2 separate columns of questions)
+            # Note: single Al-Monsef horizontal cards do NOT have a clean vertical whitespace gutter across their middle
+            # (or have exactly 1 سؤال pill on the far right). So check 2-column split ONLY when not a single rich card!
+            cx1, cy1, cx2, cy2 = find_card_rect(bgr)
+            body = bgr[cy1:cy2, cx1:cx2]
+            split_x = detect_two_column_split_x(body)
+            if split_x is not None:
+                # Verify it's not a single comparison card (`قارن بين`) which has a small gap between right & left options!
+                single_probe = segment_card(bgr, self.matcher)
+                body_gray = cv2.cvtColor(body, cv2.COLOR_BGR2GRAY)
+                if not single_probe.is_rich_card and not self._looks_like_answer_sheet(body_gray):
+                    overlap = max(8, int(body.shape[1] * 0.025))
+                    right_col = body[:, max(0, split_x - overlap) :]
+                    left_col = body[:, : min(body.shape[1], split_x + overlap)]
+                    all_qs: list[dict[str, Any]] = []
+                    stim_parts: list[str] = []
+                    for col_img in (right_col, left_col):
+                        col_res, _, _ = self._process_region_recursive(col_img, clean_watermarks, depth + 1)
+                        if col_res.get("is_question_page"):
+                            if col_res.get("stimulus_text"):
+                                stim_parts.append(col_res["stimulus_text"])
+                            all_qs.extend(col_res.get("questions", []))
+                    if all_qs:
+                        return (
+                            {
+                                "is_question_page": True,
+                                "stimulus_text": "\n\n".join(stim_parts).strip(),
+                                "questions": all_qs,
+                            },
+                            f"two_column_rtl({len(all_qs)})",
+                            {},
+                        )
+
+        # 2. Check for 2+ vertically stacked rich colored cards inside this page/column (top-to-bottom order!)
+        if depth <= 1:
+            stacked_bands = split_stacked_rich_card_bands(bgr)
+            if len(stacked_bands) >= 2:
+                all_questions: list[dict[str, Any]] = []
+                for y1, y2 in stacked_bands:
+                    sub = bgr[y1:y2, :]
+                    sub_res, _, _ = self._process_region_recursive(sub, clean_watermarks, depth + 1)
+                    if sub_res.get("is_question_page"):
+                        for q in sub_res.get("questions", []):
+                            if q.get("diagram_bbox") is not None:
+                                dymin, dxmin, dymax, dxmax = q["diagram_bbox"]
+                                band_h = max(1, y2 - y1)
+                                q["diagram_bbox"] = [
+                                    max(0, min(1000, int(round((y1 + dymin / 1000.0 * band_h) / max(1, h) * 1000)))),
+                                    dxmin,
+                                    max(0, min(1000, int(round((y1 + dymax / 1000.0 * band_h) / max(1, h) * 1000)))),
+                                    dxmax,
+                                ]
+                            all_questions.append(q)
+                if all_questions:
+                    return (
+                        {"is_question_page": True, "stimulus_text": "", "questions": all_questions},
+                        f"stacked_rich_cards({len(all_questions)})",
+                        {},
+                    )
+
+        # 3. Try single rich colored card segmentation
+        seg = segment_card(bgr, self.matcher, strip_page_banners=(depth == 0))
+        if seg.is_rich_card:
+            result = self._extract_rich_card(bgr, seg, clean_watermarks)
+            meta = {
+                "badge_scores": {k: round(v.confidence, 3) for k, v in seg.option_badges.items()},
+                "ascii_layout": seg.ascii_layout_map,
+            }
+            return result, f"rich_card:{seg.layout_type}", meta
+
+        # 4. General document / plain-text multi-question fallback
+        result = self._extract_general_document(bgr, seg, clean_watermarks)
+        return result, "general_document", {}
 
     def _extract_rich_card(
         self,
@@ -440,7 +542,7 @@ class QiyasVisionPipeline:
         val2_box: Rect | None = None
 
         # Locate "الأولى" / "الاولى" and "الثانية" / "الثانيه" word anchors in OCR lines
-        # Also track "القيمة" occurrences as robust backup when watermark grazes "الأولى" (e.g., Page 15!)
+        # Also track "القيمة" occurrences as robust backup when watermark grazes "الأولى" (e.g., Page 5, Page 15!)
         v1_anchor = None
         v2_anchor = None
         qima_words = []
@@ -454,23 +556,30 @@ class QiyasVisionPipeline:
                 if "القيم" in t or "القمه" in t:
                     qima_words.append(wd)
 
-        # Backup: if one anchor missed, infer from the two "القيمة" words (right/top = V1, left/bot = V2)
+        # Backup: if one anchor missed, infer from the two "القيمة" words (topmost or rightmost = V1, lower/left = V2)
         if (v1_anchor is None or v2_anchor is None) and len(qima_words) >= 2:
-            # Sort by (y bucket, -x) so top-right comes first
-            qima_words.sort(key=lambda wd: (int(wd.cy // max(1, wd.h * 1.4)), -wd.cx))
+            # Check if the two القيمة words are on the same row or stacked vertically
+            q_same_row = abs(qima_words[0].cy - qima_words[-1].cy) <= max(qima_words[0].h, qima_words[-1].h) * 1.4
+            if q_same_row:
+                qima_words.sort(key=lambda wd: -wd.cx)
+            else:
+                qima_words.sort(key=lambda wd: wd.cy)
             if v1_anchor is None:
                 v1_anchor = qima_words[0]
             if v2_anchor is None:
                 v2_anchor = qima_words[-1]
 
+        # Ensure v1_anchor and v2_anchor are genuinely distinct (never point to the same row/word!)
+        if v1_anchor and v2_anchor and abs(v1_anchor.cx - v2_anchor.cx) < 20 and abs(v1_anchor.cy - v2_anchor.cy) < 20:
+            v1_anchor = None
+
         if v1_anchor and v2_anchor:
-            same_row = abs(v1_anchor.cy - v2_anchor.cy) <= max(v1_anchor.h, v2_anchor.h) * 1.5
+            same_row = abs(v1_anchor.cy - v2_anchor.cy) <= max(v1_anchor.h, v2_anchor.h) * 1.45
             if same_row:
-                # Side-by-side layout: Value 1 is on the RIGHT (left of v1_anchor up to V2's "- القيمة الثانية:" label),
-                # Value 2 is on the LEFT (left of v2_anchor to x=0)!
-                # Find leftmost x of the V1 label cluster vs rightmost x of the V2 label cluster
+                # Enforce strict RTL order on same row: V1 MUST be on the right, V2 on the left!
+                if v1_anchor.cx < v2_anchor.cx:
+                    v1_anchor, v2_anchor = v2_anchor, v1_anchor
                 v2_label_right = int(v2_anchor.x2 + max(95, v2_anchor.w * 2.1))
-                # If v1_anchor came from "القيمة" fallback, step left past "الأولى:"
                 v1_val_right = int(v1_anchor.x - 4)
                 if "قيم" in v1_anchor.text.replace("ة", "ه"):
                     v1_val_right = max(v2_label_right + 20, int(v1_anchor.x - v1_anchor.w * 1.15))
@@ -483,11 +592,19 @@ class QiyasVisionPipeline:
                 val1_box = (min(v2_label_right, v1_val_right - 1), row_y1, max(1, v1_val_right), row_y2)
                 val2_box = (0, row_y1, max(1, v2_val_right), row_y2)
             else:
-                # Stacked vertically: Value 1 above Value 2
+                # Enforce strict top-to-bottom order when stacked: V1 MUST be above V2!
+                if v1_anchor.cy > v2_anchor.cy:
+                    v1_anchor, v2_anchor = v2_anchor, v1_anchor
                 mid_y = int((v1_anchor.y2 + v2_anchor.y) * 0.5)
-                v1_y1 = max(0, int(v1_anchor.y - v1_anchor.h * 1.6))
-                val1_box = (0, v1_y1, max(1, int(v1_anchor.x - 4)), max(v1_y1 + 1, mid_y))
-                val2_box = (0, mid_y, max(1, int(v2_anchor.x - 4)), h)
+                v1_y1 = max(0, int(v1_anchor.y - v1_anchor.h * 1.5))
+                v1_right = int(v1_anchor.x - 4)
+                if "قيم" in v1_anchor.text.replace("ة", "ه"):
+                    v1_right = max(20, int(v1_anchor.x - v1_anchor.w * 1.1))
+                v2_right = int(v2_anchor.x - 4)
+                if "قيم" in v2_anchor.text.replace("ة", "ه"):
+                    v2_right = max(20, int(v2_anchor.x - v2_anchor.w * 1.1))
+                val1_box = (0, v1_y1, max(1, v1_right), max(v1_y1 + 1, mid_y))
+                val2_box = (0, mid_y, max(1, v2_right), h)
 
         val1_text = self._extract_comparison_value(ocr_bgr, ink_mask, val1_box) if val1_box else ""
         val2_text = self._extract_comparison_value(ocr_bgr, ink_mask, val2_box) if val2_box else ""
@@ -583,11 +700,8 @@ class QiyasVisionPipeline:
         if np.count_nonzero(gray < 210) < 250:
             return {"is_question_page": False, "stimulus_text": "", "questions": []}
 
-        # Run OCR on full card (downscaled moderately if huge)
-        h, w = crop.shape[:2]
-        scale = min(1.0, 1400.0 / max(h, w))
-        work = cv2.resize(crop, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA) if scale < 1.0 else crop
-        lines = self.ocr.recognize_lines(work, upscale=1.0, pad_px=16)
+        # Run OCR directly on the crisp crop (process_bgr already caps huge images to MAX_WORK_EDGE!)
+        lines = self.ocr.recognize_lines(crop, upscale=1.0, pad_px=16)
         full_text = "\n".join(ln.text for ln in lines)
 
         # Reject cover pages, warning pages, and answer bubble sheets
@@ -598,13 +712,13 @@ class QiyasVisionPipeline:
         if self._looks_like_answer_sheet(gray):
             return {"is_question_page": False, "stimulus_text": "", "questions": []}
 
-        # Try parsing plain-text Arabic MCQ (e.g., أ) ... ب) ... ج) ... د) ...)
-        parsed_q = self._parse_plain_text_mcq(full_text)
-        if parsed_q is not None:
+        # Parse ONE or MULTIPLE plain-text Arabic MCQs in strict top-to-bottom order
+        stimulus_text, parsed_qs = self._parse_plain_text_mcqs(full_text)
+        if parsed_qs:
             return {
                 "is_question_page": True,
-                "stimulus_text": "",
-                "questions": [parsed_q],
+                "stimulus_text": stimulus_text,
+                "questions": parsed_qs,
             }
 
         return {"is_question_page": False, "stimulus_text": "", "questions": []}
@@ -617,7 +731,7 @@ class QiyasVisionPipeline:
         squares = 0
         for c in cnts:
             x, y, cw, ch = cv2.boundingRect(c)
-            if 18 <= cw <= 90 and 18 <= ch <= 90 and 0.80 <= (cw / max(1, ch)) <= 1.25:
+            if 16 <= cw <= 90 and 16 <= ch <= 90 and 0.80 <= (cw / max(1, ch)) <= 1.25:
                 peri = cv2.arcLength(c, True)
                 approx = cv2.approxPolyDP(c, 0.04 * peri, True)
                 if len(approx) == 4:
@@ -625,41 +739,87 @@ class QiyasVisionPipeline:
         return squares >= 24
 
     @staticmethod
-    def _parse_plain_text_mcq(full_text: str) -> dict[str, Any] | None:
-        """Parse standard plain-text Arabic MCQ with أ / ب / ج / د markers."""
+    def _parse_plain_text_mcqs(full_text: str) -> tuple[str, list[dict[str, Any]]]:
+        """Parse one or multiple plain-text Arabic MCQs in strict top-to-bottom order.
+        Handles missing OCR letters on single-letter markers (e.g. `أ) 10  )12  ج 14  د) 15`),
+        and preserves any long reading passage above Question 1 as stimulus_text."""
         cleaned = _to_eastern_digits(_clean_ocr_prose(full_text))
-        # Match option labels like أ) / أ- / أ. followed by text
-        pat = re.compile(
-            r"(?s)(.+?)\s*(?:^|\s)[أا]\s*[\)\-\.:]\s*(.+?)\s*(?:^|\s)ب\s*[\)\-\.:]\s*(.+?)\s*(?:^|\s)ج\s*[\)\-\.:]\s*(.+?)\s*(?:^|\s)د\s*[\)\-\.:]\s*(.+)$"
+        lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+        if not lines:
+            return "", []
+
+        # Step 1: Split into numbered question blocks when lines start with `١-` / `٢.` / `س١`
+        q_start_re = re.compile(r"^(?:س\s*)?[٠-٩]+\s*[\-\.\):]")
+        start_indices = [i for i, ln in enumerate(lines) if q_start_re.match(ln)]
+
+        stimulus_text = ""
+        blocks: list[str] = []
+        if len(start_indices) >= 1:
+            preamble = "\n".join(lines[: start_indices[0]]).strip()
+            if len(preamble) >= 140:
+                stimulus_text = preamble
+            for k, si in enumerate(start_indices):
+                ei = start_indices[k + 1] if k + 1 < len(start_indices) else len(lines)
+                blocks.append("\n".join(lines[si:ei]).strip())
+        else:
+            blocks = [cleaned]
+
+        # Option pattern tolerating optional missing single letter next to ')' (e.g. `أ) ١٠ )١٢ ج ١٤ د) ١٥`)
+        opt_a = r"(?:^|\s)(?:[\(\[]?\s*[أاإ]\s*(?:[\)\]\-\.:]\s*|\s+)|[\)\]]\s*)"
+        opt_b = r"(?:\s|^)(?:[\(\[]?\s*ب\s*(?:[\)\]\-\.:]\s*|\s+)|[\)\]]\s*)"
+        opt_c = r"(?:\s|^)(?:[\(\[]?\s*ج\s*(?:[\)\]\-\.:]\s*|\s+)|[\)\]]\s*)"
+        opt_d = r"(?:\s|^)(?:[\(\[]?\s*د\s*(?:[\)\]\-\.:]\s*|\s+)|[\)\]]\s*)"
+        strict_pat = re.compile(
+            rf"(?s)(.+?)(?:^|\s)[\(\[]?\s*[أاإ]\s*(?:[\)\]\-\.:]\s*|\s+)(.+?)(?:\s|^)[\(\[]?\s*ب\s*(?:[\)\]\-\.:]\s*|\s+)(.+?)(?:\s|^)[\(\[]?\s*ج\s*(?:[\)\]\-\.:]\s*|\s+)(.+?)(?:\s|^)[\(\[]?\s*د\s*(?:[\)\]\-\.:]\s*|\s+)(.+)$"
         )
-        m = pat.search(cleaned)
-        if not m:
-            return None
-        stem = m.group(1).strip()
-        opts = {
-            "أ": m.group(2).strip(),
-            "ب": m.group(3).strip(),
-            "ج": m.group(4).strip(),
-            "د": m.group(5).strip(),
-        }
-        if len(stem) < 4:
-            return None
-        is_comp = _detect_comparison_options(opts)
-        domain, sub_skill, inst_header = _classify_domain_and_skill(stem, opts, False, is_comp)
-        return {
-            "domain": domain,
-            "sub_skill": sub_skill,
-            "difficulty": 3,
-            "instruction_header": inst_header,
-            "stem": stem,
-            "option_a": opts["أ"],
-            "option_b": opts["ب"],
-            "option_c": opts["ج"],
-            "option_d": opts["د"],
-            "explanation": "",
-            "correct_label": "",
-            "diagram_bbox": None,
-        }
+        relaxed_pat = re.compile(
+            rf"(?s)(.+?){opt_a}(.+?){opt_b}(.+?){opt_c}(.+?){opt_d}(.+)$"
+        )
+
+        questions: list[dict[str, Any]] = []
+        for blk in blocks:
+            # Try strict أ/ب/ج/د match first, then relaxed marker match when OCR drops one letter before ')'
+            m = strict_pat.search(blk)
+            if not m:
+                # Only apply relaxed pattern when at least 2 of (أ, ب, ج, د) appear in the block
+                marker_hits = sum(1 for ch in ("أ", "ب", "ج", "د") if re.search(rf"(?:^|\s){ch}(?:[\)\-\.:]|\s|$)", blk))
+                if marker_hits >= 2:
+                    m = relaxed_pat.search(blk)
+            if not m:
+                continue
+
+            raw_stem = m.group(1).strip()
+            stem = re.sub(r"^\s*(?:س\s*)?[٠-٩]+\s*[\-\.\):]\s*", "", raw_stem).strip()
+            if len(stem) < 3:
+                continue
+
+            opts = {
+                "أ": m.group(2).strip().lstrip(")-:. "),
+                "ب": m.group(3).strip().lstrip(")-:. "),
+                "ج": m.group(4).strip().lstrip(")-:. "),
+                "د": m.group(5).strip().lstrip(")-:. "),
+            }
+            if not all(opts.values()):
+                continue
+
+            is_comp = _detect_comparison_options(opts)
+            domain, sub_skill, inst_header = _classify_domain_and_skill(stem, opts, False, is_comp)
+            questions.append({
+                "domain": domain,
+                "sub_skill": sub_skill,
+                "difficulty": 3,
+                "instruction_header": inst_header,
+                "stem": stem,
+                "option_a": opts["أ"],
+                "option_b": opts["ب"],
+                "option_c": opts["ج"],
+                "option_d": opts["د"],
+                "explanation": "",
+                "correct_label": "",
+                "diagram_bbox": None,
+            })
+
+        return stimulus_text, questions
 
     @staticmethod
     def _normalize_comparison_option(raw: str, standard: str) -> str:

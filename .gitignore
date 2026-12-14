@@ -24,7 +24,10 @@ Video/
 publish/
 *.zip
 
-# Python Vision tool virtual environment & bytecode
+# Python Vision tool virtual environment, PyInstaller builds & bytecode
 .venv/
 __pycache__/
 *.pyc
+tools/qiyas_vision/build/
+tools/qiyas_vision/dist/
+tools/qiyas_vision/*.spec

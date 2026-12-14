@@ -8,7 +8,6 @@ using QiyasSimulator.Core.Interfaces;
 using QiyasSimulator.Core.Models;
 using QiyasSimulator.Core.Utilities;
 using QiyasSimulator.Ingestion.Models;
-using QiyasSimulator.Ingestion.Runtime;
 using QiyasSimulator.Ingestion.Services;
 
 namespace QiyasSimulator.App.ViewModels;
@@ -62,9 +61,8 @@ public sealed partial class VerificationItemViewModel : ObservableObject
 public sealed partial class ImporterViewModel : ObservableObject
 {
     private readonly PdfPageRasterizer _rasterizer;
-    private readonly GemmaVlmClient _vlmClient;
+    private readonly PythonVisionClient _visionClient;
     private readonly DiagramCropper _diagramCropper;
-    private readonly EmbeddedGemmaRuntime _embeddedRuntime;
     private readonly IQuestionBankRepository _questionRepo;
     private readonly QuestionPackService _packService;
     private readonly IDataPathProvider _paths;
@@ -74,42 +72,27 @@ public sealed partial class ImporterViewModel : ObservableObject
 
     public ImporterViewModel(
         PdfPageRasterizer rasterizer,
-        GemmaVlmClient vlmClient,
+        PythonVisionClient visionClient,
         DiagramCropper diagramCropper,
-        EmbeddedGemmaRuntime embeddedRuntime,
         IQuestionBankRepository questionRepo,
         QuestionPackService packService,
         IDataPathProvider paths)
     {
         _rasterizer = rasterizer;
-        _vlmClient = vlmClient;
+        _visionClient = visionClient;
         _diagramCropper = diagramCropper;
-        _embeddedRuntime = embeddedRuntime;
         _questionRepo = questionRepo;
         _packService = packService;
         _paths = paths;
-        _maxInferenceEdgePx = _embeddedRuntime.Hardware.RecommendedMaxImageEdgePx;
 
-        RecommendedModels = [.. VlmSettings.RecommendedSmallModels];
         LayoutModeOptions = VlmSettings.LayoutModeOptions.ToList();
         SelectedLayoutMode = LayoutModeOptions[0]; // AutoSmartCrop (default)
-        ServerPresetNames =
-        [
-            "الخادم المحلي الأول (المنفذ ١١٤٣٤)",
-            "الخادم المحلي الثاني (المنفذ ٨٠٨٠)",
-            "الخادم المحلي الثالث (المنفذ ١٢٣٤)"
-        ];
-        SelectedServerPreset = ServerPresetNames[0];
         DomainOptions = ["كمي", "لفظي", "استماع"];
-        ImageDetailOptions = ["عالية", "تلقائية", "منخفضة"];
     }
 
     public ObservableCollection<VerificationItemViewModel> VerificationQueue { get; } = new();
-    public List<string> RecommendedModels { get; }
     public List<LayoutModeOption> LayoutModeOptions { get; }
-    public List<string> ServerPresetNames { get; }
     public List<string> DomainOptions { get; }
-    public List<string> ImageDetailOptions { get; }
 
     [ObservableProperty] private string _selectedPdfPath = string.Empty;
     [ObservableProperty] private string _selectedFileNameDisplay = string.Empty;
@@ -118,15 +101,6 @@ public sealed partial class ImporterViewModel : ObservableObject
     [ObservableProperty] private int _endPage = 10;
     [ObservableProperty] private LayoutModeOption _selectedLayoutMode;
     [ObservableProperty] private bool _cleanFaintWatermarks = true;
-
-    // Advanced VLM settings (hidden inside collapsed Expander by default)
-    [ObservableProperty] private string _selectedServerPreset = string.Empty;
-    [ObservableProperty] private string _baseUrl = "http://localhost:11434/v1";
-    [ObservableProperty] private string _modelName = "gemma4:e2b";
-    [ObservableProperty] private bool _useStrictJsonSchema = true;
-    [ObservableProperty] private bool _disableThinking = true;
-    [ObservableProperty] private string _selectedImageDetailLabel = "عالية";
-    [ObservableProperty] private int _maxInferenceEdgePx = 1152;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartExtraction))]
@@ -146,35 +120,6 @@ public sealed partial class ImporterViewModel : ObservableObject
     partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonLabel));
     partial void OnSelectedPdfPathChanged(string value) => OnPropertyChanged(nameof(CanStartExtraction));
 
-    partial void OnSelectedServerPresetChanged(string value)
-    {
-        int idx = ServerPresetNames.IndexOf(value);
-        if (idx >= 0 && idx < VlmSettings.ServerPresets.Length)
-        {
-            BaseUrl = VlmSettings.ServerPresets[idx].BaseUrl;
-            ModelName = VlmSettings.ServerPresets[idx].DefaultModel;
-        }
-    }
-
-    private string MapImageDetail() => SelectedImageDetailLabel switch
-    {
-        "منخفضة" => "low",
-        "تلقائية" => "auto",
-        _ => "high"
-    };
-
-    private VlmSettings BuildSettings() => new()
-    {
-        BaseUrl = BaseUrl.Trim(),
-        Model = ModelName.Trim(),
-        UseStrictJsonSchema = UseStrictJsonSchema,
-        DisableThinking = DisableThinking,
-        ImageDetail = MapImageDetail(),
-        MaxInferenceLongestEdgePx = Math.Clamp(MaxInferenceEdgePx, 640, 1600),
-        LayoutMode = SelectedLayoutMode.Mode,
-        CleanFaintWatermarks = CleanFaintWatermarks
-    };
-
     [RelayCommand]
     private void BrowsePdf()
     {
@@ -192,7 +137,7 @@ public sealed partial class ImporterViewModel : ObservableObject
         {
             PdfTotalPages = _rasterizer.GetPageCount(SelectedPdfPath);
             StartPage = 1;
-            EndPage = Math.Min(PdfTotalPages, 10);
+            EndPage = PdfTotalPages;
             StatusMessage = ArabicDigits.Convert($"تم اختيار الملف ({SelectedFileNameDisplay}) — عدد الصفحات: {PdfTotalPages}");
         }
         catch (Exception ex)
@@ -202,11 +147,14 @@ public sealed partial class ImporterViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task TestVlmConnectionAsync()
+    private async Task TestVisionEngineAsync()
     {
-        StatusMessage = "جارٍ فحص الاتصال بالخادم المحلي...";
-        var (_, message, _) = await _vlmClient.TestConnectionAsync(BuildSettings());
-        StatusMessage = ArabicDigits.Convert(message);
+        StatusMessage = "جارٍ فحص محرك الرؤية المدمج...";
+        _visionClient.RefreshDiscovery(forceRediscover: false);
+        var info = await _visionClient.CheckHealthAsync();
+        StatusMessage = info.Ok
+            ? ArabicDigits.Convert($"محرك الرؤية جاهز ✓ ({info.ActiveModeArabic} — {info.InitMs} مللي ثانية، بدون GPU)")
+            : $"تعذّر تشغيل محرك الرؤية: {info.ErrorMessage}";
     }
 
     [RelayCommand]
@@ -215,6 +163,7 @@ public sealed partial class ImporterViewModel : ObservableObject
         if (IsRunning || string.IsNullOrWhiteSpace(SelectedPdfPath) || !File.Exists(SelectedPdfPath))
             return;
 
+        _visionClient.RefreshDiscovery(forceRediscover: false);
         _extractionCts = new CancellationTokenSource();
         var ct = _extractionCts.Token;
         IsRunning = true;
@@ -223,30 +172,6 @@ public sealed partial class ImporterViewModel : ObservableObject
 
         try
         {
-            // Zero-knowledge auto-setup: automatically downloads & starts hardware-matched Gemma 4 E2B if not running!
-            VlmSettings settings;
-            if (!_embeddedRuntime.IsRunning)
-            {
-                ProgressMax = 100;
-                var setupProgress = new Progress<RuntimeSetupProgress>(p =>
-                {
-                    StatusMessage = p.StageArabic;
-                    ProgressValue = (int)Math.Round(p.Percent);
-                });
-                var tier = _embeddedRuntime.DetectAnyDownloadedTier() ?? _embeddedRuntime.Hardware.RecommendedTier;
-                settings = await _embeddedRuntime.EnsureReadyAndStartAsync(tier, setupProgress, ct);
-                settings.LayoutMode = SelectedLayoutMode.Mode;
-                settings.CleanFaintWatermarks = CleanFaintWatermarks;
-                BaseUrl = settings.BaseUrl;
-                ModelName = settings.Model;
-            }
-            else
-            {
-                settings = _embeddedRuntime.BuildActiveVlmSettings();
-                settings.LayoutMode = SelectedLayoutMode.Mode;
-                settings.CleanFaintWatermarks = CleanFaintWatermarks;
-            }
-
             string fileName = Path.GetFileName(SelectedPdfPath);
             StatusMessage = "جارٍ تجهيز الصفحات والقص الذكي بدقة عالية...";
 
@@ -260,9 +185,9 @@ public sealed partial class ImporterViewModel : ObservableObject
                 SelectedPdfPath,
                 StartPage,
                 EndPage,
-                settings.LayoutMode,
-                settings.MaxInferenceLongestEdgePx,
-                settings.CleanFaintWatermarks,
+                SelectedLayoutMode.Mode,
+                1280,
+                cleanFaintWatermarks: false,
                 ct);
 
             ProgressMax = Math.Max(1, tiles.Count);
@@ -280,8 +205,8 @@ public sealed partial class ImporterViewModel : ObservableObject
                     await _pauseTcs.Task.WaitAsync(ct);
                 }
 
-                StatusMessage = ArabicDigits.Convert($"جارٍ استخراج الأسئلة ({processed + 1} من {tiles.Count})...");
-                var outcome = await _vlmClient.ExtractTileAsync(tile, settings, ct);
+                StatusMessage = ArabicDigits.Convert($"جارٍ التحليل البصري ({processed + 1} من {tiles.Count})...");
+                var outcome = await _visionClient.ExtractTileAsync(tile, CleanFaintWatermarks, ct);
 
                 if (outcome.Succeeded && outcome.ParsedResult is not null)
                 {
@@ -309,7 +234,7 @@ public sealed partial class ImporterViewModel : ObservableObject
                         ColumnLabel = tile.ColumnLabel,
                         MasterImagePath = tile.MasterImagePath,
                         NeedsManualAttention = true,
-                        WarningMessage = "تعذّر الاستخراج التلقائي لهذه الصفحة — يمكنك إدخال السؤال وقص الرسم يدوياً."
+                        WarningMessage = outcome.ErrorMessage ?? "تعذّر الاستخراج التلقائي لهذه الصفحة — يمكنك إدخال السؤال وقص الرسم يدوياً."
                     };
                     VerificationQueue.Add(manualItem);
                     SelectedItem ??= manualItem;
@@ -333,6 +258,8 @@ public sealed partial class ImporterViewModel : ObservableObject
         }
         finally
         {
+            // Release worker memory immediately after batch completes (budget-PC friendly!)
+            _visionClient.StopWorker();
             IsRunning = false;
             IsPaused = false;
             _pauseTcs = null;

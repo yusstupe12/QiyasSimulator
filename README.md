@@ -66,11 +66,11 @@
 
 ## التشغيل والبناء | Getting Started
 
-### تشغيل النسخة الجاهزة (Release v0.3)
-1. حمّل ملف الإصدار `QiyasSimulator_v0.3_win-x64.zip` من صفحة **Releases** وفك الضغط.
-2. شغّل مباشرة عبر ملفات `.exe` في المجلد الرئيسي (بدون ملفات `.bat` وبدون الحاجة لتثبيت `.NET 8`):
-   - **`QiyasSimulator.exe`** — لتشغيل محاكي الاختبار.
-   - **`QiyasStudio.exe`** — لتشغيل استوديو المصادر بمحرك الرؤية Python Vision (لتجهيز بيئة Python لمرة واحدة شغّل `tools\qiyas_vision\setup_vision.bat` أو `pip install -r tools\qiyas_vision\requirements.txt`).
+### تشغيل النسخة الجاهزة (Release v0.3.1)
+1. حمّل ملف الإصدار `QiyasSimulator_v0.3.1_win-x64.zip` من صفحة **Releases** وفك الضغط.
+2. شغّل مباشرة عبر ملفات `.exe` في المجلد الرئيسي (بدون ملفات `.bat`، وبدون الحاجة لتثبيت `.NET 8` أو `Python`):
+   - **`QiyasSimulator.exe`** — لتشغيل محاكي الاختبار والمستورد البصري المدمج.
+   - **`QiyasStudio.exe`** — لتشغيل استوديو المصادر بمحرك الرؤية المدمج (`bin\vision\qiyas_vision.exe`) مباشرة من أول نقرة.
 3. *(اختياري على نسخ ويندوز الجديدة فقط)* إذا طلب النظام مكتبات Visual C++، شغّل المثبّت المرفق داخل `_CommonRedist\vcredist\vc_redist.x64.exe`.
 
 ### البناء من الكود المصدري | Build from Source

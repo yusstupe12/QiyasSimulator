@@ -8,6 +8,8 @@ namespace QiyasSimulator.Ingestion.Services;
 public sealed class PythonVisionHealthInfo
 {
     public bool Ok { get; init; }
+    public bool IsEmbeddedExecutable { get; init; }
+    public string ActiveModeArabic { get; init; } = string.Empty;
     public string Engine { get; init; } = string.Empty;
     public string OcrLanguage { get; init; } = string.Empty;
     public int BadgeTemplates { get; init; }
@@ -18,35 +20,127 @@ public sealed class PythonVisionHealthInfo
 }
 
 /// <summary>
-/// Manages the dedicated local Python Pixel-to-ASCII Vision + Arabic OCR engine
-/// (tools/qiyas_vision/qiyas_vision.py) using a persistent UTF-8 JSON-lines worker
-/// over stdin/stdout so multi-page PDF batches run at ~150-250ms per page with zero GPU.
+/// Manages the integrated Qiyas Vision Engine (Pixel-to-ASCII/Glyph + WinRT ar-SA OCR).
+/// Runs silently in-process via a persistent UTF-8 JSON-lines worker:
+///   1. Priority 1 (Zero-Setup Embedded): bundled native `qiyas_vision.exe` (no Python install or .bat required).
+///   2. Priority 2 (Dev / Local Fallback): `tools/qiyas_vision/.venv/Scripts/python.exe` + `qiyas_vision.py`.
+///   3. Priority 3: system `python` on PATH + `qiyas_vision.py`.
+/// Performs live re-discovery on every health check and extraction so newly installed environments are
+/// picked up immediately without restarting the application.
 /// </summary>
 public sealed class PythonVisionClient : IDisposable
 {
     private readonly SemaphoreSlim _workerLock = new(1, 1);
     private Process? _workerProcess;
-    private string? _workerPythonPath;
-    private string? _workerScriptPath;
+    private string? _workerFileName;
+    private string? _workerArgPrefix;
     private bool _disposed;
 
-    public string PythonExecutablePath { get; set; }
-    public string ScriptPath { get; set; }
+    public string BundledExecutablePath { get; set; } = string.Empty;
+    public string PythonExecutablePath { get; set; } = string.Empty;
+    public string ScriptPath { get; set; } = string.Empty;
 
     public event EventHandler<string>? LogLineEmitted;
 
     public PythonVisionClient()
     {
-        (PythonExecutablePath, ScriptPath) = DiscoverDefaultPaths();
+        RefreshDiscovery(forceRediscover: true);
     }
 
     public bool IsWorkerRunning => _workerProcess is { HasExited: false };
 
-    public static (string PythonPath, string ScriptPath) DiscoverDefaultPaths()
+    public bool UsesEmbeddedExecutable =>
+        !string.IsNullOrWhiteSpace(BundledExecutablePath) && File.Exists(BundledExecutablePath);
+
+    public string ActiveModeArabic => UsesEmbeddedExecutable
+        ? "محرك مدمج مستقل (qiyas_vision.exe — بدون تثبيت Python)"
+        : (!string.IsNullOrWhiteSpace(PythonExecutablePath) &&
+           PythonExecutablePath.Contains(".venv", StringComparison.OrdinalIgnoreCase) &&
+           File.Exists(PythonExecutablePath))
+            ? "بيئة Python المحلية (.venv)"
+            : "محرك Python على النظام";
+
+    /// <summary>
+    /// Live re-discovers the best available Vision runtime on disk (bundled native exe -> .venv python -> system python).
+    /// Eliminates any need to restart Studio if the vision runtime or venv is added while the app is open.
+    /// </summary>
+    public void RefreshDiscovery(bool forceRediscover = false)
     {
-        string? script = FindVisionScript();
-        string python = FindPythonExecutable(script);
-        return (python, script ?? string.Empty);
+        string? discoveredExe = FindBundledVisionExecutable();
+        string? discoveredScript = FindVisionScript();
+        string discoveredPython = FindPythonExecutable(discoveredScript);
+
+        if (forceRediscover || string.IsNullOrWhiteSpace(BundledExecutablePath) || !File.Exists(BundledExecutablePath))
+        {
+            if (!string.IsNullOrWhiteSpace(discoveredExe))
+                BundledExecutablePath = discoveredExe;
+        }
+
+        if (forceRediscover || string.IsNullOrWhiteSpace(ScriptPath) || !File.Exists(ScriptPath))
+        {
+            if (!string.IsNullOrWhiteSpace(discoveredScript))
+                ScriptPath = discoveredScript;
+        }
+
+        // Upgrade stale "python" default to a newly created .venv\Scripts\python.exe automatically!
+        bool currentPythonMissing =
+            string.IsNullOrWhiteSpace(PythonExecutablePath) ||
+            string.Equals(PythonExecutablePath.Trim(), "python", StringComparison.OrdinalIgnoreCase) ||
+            (Path.IsPathRooted(PythonExecutablePath) && !File.Exists(PythonExecutablePath));
+
+        if (forceRediscover || currentPythonMissing)
+        {
+            PythonExecutablePath = discoveredPython;
+        }
+    }
+
+    private (string FileName, string ArgPrefix, bool IsEmbedded) ResolveLaunchTarget()
+    {
+        RefreshDiscovery(forceRediscover: false);
+
+        if (UsesEmbeddedExecutable)
+            return (BundledExecutablePath, string.Empty, true);
+
+        if (!string.IsNullOrWhiteSpace(ScriptPath) && File.Exists(ScriptPath))
+        {
+            string py = string.IsNullOrWhiteSpace(PythonExecutablePath) ? "python" : PythonExecutablePath.Trim();
+            return (py, $"\"{ScriptPath}\" ", false);
+        }
+
+        return (string.Empty, string.Empty, false);
+    }
+
+    private static string? FindBundledVisionExecutable()
+    {
+        string[] probeRoots =
+        [
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory()
+        ];
+
+        string[] relativeCandidates =
+        [
+            Path.Combine("vision", "qiyas_vision.exe"),
+            Path.Combine("qiyas_vision", "qiyas_vision.exe"),
+            Path.Combine("tools", "qiyas_vision", "qiyas_vision.exe"),
+            Path.Combine("tools", "qiyas_vision", "dist", "qiyas_vision", "qiyas_vision.exe")
+        ];
+
+        foreach (string root in probeRoots)
+        {
+            var dir = new DirectoryInfo(root);
+            for (int depth = 0; depth < 8 && dir is not null; depth++, dir = dir.Parent)
+            {
+                foreach (string rel in relativeCandidates)
+                {
+                    string candidate = Path.Combine(dir.FullName, rel);
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string? FindVisionScript()
@@ -93,22 +187,25 @@ public sealed class PythonVisionClient : IDisposable
 
     public async Task<PythonVisionHealthInfo> CheckHealthAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(ScriptPath) || !File.Exists(ScriptPath))
+        RefreshDiscovery(forceRediscover: false);
+        var (fileName, argPrefix, isEmbedded) = ResolveLaunchTarget();
+
+        if (string.IsNullOrWhiteSpace(fileName))
         {
             return new PythonVisionHealthInfo
             {
                 Ok = false,
-                ErrorMessage = $"لم يتم العثور على أداة الرؤية Python في المسار: {ScriptPath}"
+                ErrorMessage = "لم يتم العثور على محرك الرؤية المدمج (qiyas_vision.exe أو tools\\qiyas_vision\\qiyas_vision.py)."
             };
         }
 
         try
         {
-            var psi = CreateStartInfo(PythonExecutablePath, $"\"{ScriptPath}\" --check");
+            var psi = CreateStartInfo(fileName, $"{argPrefix}--check");
             using var proc = Process.Start(psi);
             if (proc is null)
             {
-                return new PythonVisionHealthInfo { Ok = false, ErrorMessage = "تعذّر تشغيل عملية Python." };
+                return new PythonVisionHealthInfo { Ok = false, ErrorMessage = "تعذّر تشغيل عملية محرك الرؤية." };
             }
 
             Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
@@ -123,7 +220,13 @@ public sealed class PythonVisionClient : IDisposable
                 string msg = string.IsNullOrWhiteSpace(stderr)
                     ? $"فشل فحص محرك الرؤية (رمز الخروج {proc.ExitCode})."
                     : stderr.Split('\n').Last().Trim();
-                return new PythonVisionHealthInfo { Ok = false, ErrorMessage = msg };
+                return new PythonVisionHealthInfo
+                {
+                    Ok = false,
+                    IsEmbeddedExecutable = isEmbedded,
+                    ActiveModeArabic = ActiveModeArabic,
+                    ErrorMessage = msg
+                };
             }
 
             using var doc = JsonDocument.Parse(stdout);
@@ -132,6 +235,8 @@ public sealed class PythonVisionClient : IDisposable
             return new PythonVisionHealthInfo
             {
                 Ok = ok,
+                IsEmbeddedExecutable = isEmbedded,
+                ActiveModeArabic = ActiveModeArabic,
                 Engine = root.TryGetProperty("engine", out var engEl) ? engEl.GetString() ?? string.Empty : string.Empty,
                 OcrLanguage = root.TryGetProperty("ocr_language", out var langEl) ? langEl.GetString() ?? string.Empty : string.Empty,
                 BadgeTemplates = root.TryGetProperty("badge_templates", out var bEl) ? bEl.GetInt32() : 0,
@@ -145,7 +250,9 @@ public sealed class PythonVisionClient : IDisposable
             return new PythonVisionHealthInfo
             {
                 Ok = false,
-                ErrorMessage = $"تعذّر تشغيل Python ({PythonExecutablePath}): {ex.Message}"
+                IsEmbeddedExecutable = isEmbedded,
+                ActiveModeArabic = ActiveModeArabic,
+                ErrorMessage = $"تعذّر تشغيل محرك الرؤية ({Path.GetFileName(fileName)}): {ex.Message}"
             };
         }
     }
@@ -155,23 +262,24 @@ public sealed class PythonVisionClient : IDisposable
         bool cleanWatermarks = true,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(ScriptPath) || !File.Exists(ScriptPath))
+        var (fileName, argPrefix, _) = ResolveLaunchTarget();
+        if (string.IsNullOrWhiteSpace(fileName))
         {
             return new TileExtractionOutcome
             {
                 Tile = tile,
                 Succeeded = false,
-                ErrorMessage = $"لم يتم العثور على سكربت الرؤية: {ScriptPath}"
+                ErrorMessage = "لم يتم العثور على محرك الرؤية المدمج (qiyas_vision.exe أو qiyas_vision.py)."
             };
         }
 
         await _workerLock.WaitAsync(ct);
         try
         {
-            await EnsureWorkerStartedLockedAsync(ct);
+            await EnsureWorkerStartedLockedAsync(fileName, argPrefix, ct);
 
-            // Always feed the crisp 300 DPI MasterImagePath so color-space watermark removal & pixel glyph matching
-            // operate at full resolution and diagram_bbox maps 1:1 to MasterImagePath!
+            // Feed the crisp 300 DPI MasterImagePath so color-space watermark removal & pixel glyph matching
+            // operate at full clarity and diagram_bbox maps 1:1 to MasterImagePath!
             string imagePath = File.Exists(tile.MasterImagePath) ? tile.MasterImagePath : tile.InferenceImagePath;
             string reqJson = JsonSerializer.Serialize(new
             {
@@ -193,7 +301,7 @@ public sealed class PythonVisionClient : IDisposable
                     Tile = tile,
                     Succeeded = false,
                     ErrorMessage = string.IsNullOrWhiteSpace(errTail)
-                        ? "توقّف عامل Python Vision بشكل غير متوقع."
+                        ? "توقّف محرك الرؤية بشكل غير متوقع."
                         : $"خطأ من محرك الرؤية: {errTail.Trim()}"
                 };
             }
@@ -217,7 +325,6 @@ public sealed class PythonVisionClient : IDisposable
 
             string resultRaw = root.GetProperty("result").GetRawText();
 
-            // Emit compact telemetry line (mode, elapsed_ms, diagram flag) to Studio log
             if (root.GetProperty("result").TryGetProperty("vision_meta", out var metaEl))
             {
                 string mode = metaEl.TryGetProperty("mode", out var mEl) ? mEl.GetString() ?? "" : "";
@@ -269,6 +376,7 @@ public sealed class PythonVisionClient : IDisposable
 
     public void StopWorker()
     {
+        if (_disposed) return;
         _workerLock.Wait();
         try
         {
@@ -280,26 +388,25 @@ public sealed class PythonVisionClient : IDisposable
         }
     }
 
-    private async Task EnsureWorkerStartedLockedAsync(CancellationToken ct)
+    private async Task EnsureWorkerStartedLockedAsync(string fileName, string argPrefix, CancellationToken ct)
     {
         bool configChanged =
-            !string.Equals(_workerPythonPath, PythonExecutablePath, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(_workerScriptPath, ScriptPath, StringComparison.OrdinalIgnoreCase);
+            !string.Equals(_workerFileName, fileName, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_workerArgPrefix, argPrefix, StringComparison.OrdinalIgnoreCase);
 
         if (_workerProcess is { HasExited: false } && !configChanged)
             return;
 
         StopWorkerLocked();
 
-        var psi = CreateStartInfo(PythonExecutablePath, $"\"{ScriptPath}\" --worker");
+        var psi = CreateStartInfo(fileName, $"{argPrefix}--worker");
         var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException($"تعذّر تشغيل Python من المسار: {PythonExecutablePath}");
+            ?? throw new InvalidOperationException($"تعذّر تشغيل محرك الرؤية من: {fileName}");
 
         _workerProcess = proc;
-        _workerPythonPath = PythonExecutablePath;
-        _workerScriptPath = ScriptPath;
+        _workerFileName = fileName;
+        _workerArgPrefix = argPrefix;
 
-        // Wait for {"ready": true, ...} handshake
         string? readyLine = await proc.StandardOutput.ReadLineAsync(ct);
         if (string.IsNullOrWhiteSpace(readyLine))
         {
@@ -308,11 +415,11 @@ public sealed class PythonVisionClient : IDisposable
             StopWorkerLocked();
             throw new InvalidOperationException(
                 string.IsNullOrWhiteSpace(stderr)
-                    ? "لم يستجب عامل Python Vision عند البدء."
+                    ? "لم يستجب محرك الرؤية عند البدء."
                     : $"فشل تشغيل محرك الرؤية: {stderr.Trim()}");
         }
 
-        LogLineEmitted?.Invoke(this, $"[Vision] تم تشغيل محرك الرؤية المحلي بنجاح ({Path.GetFileName(ScriptPath)}).");
+        LogLineEmitted?.Invoke(this, $"[Vision] يعمل الآن عبر: {ActiveModeArabic}");
     }
 
     private void StopWorkerLocked()
@@ -342,11 +449,11 @@ public sealed class PythonVisionClient : IDisposable
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(string pythonPath, string arguments)
+    private static ProcessStartInfo CreateStartInfo(string fileName, string arguments)
     {
         var psi = new ProcessStartInfo
         {
-            FileName = pythonPath,
+            FileName = fileName,
             Arguments = arguments,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

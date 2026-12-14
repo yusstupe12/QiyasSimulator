@@ -100,27 +100,12 @@
                                     <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <TextBox Text="{Binding EndPage, Converter={StaticResource ArabicDigits}}" Width="46" Height="28" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
                                     <TextBlock Text="نمط القراءة:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox ItemsSource="{Binding LayoutModeOptions}" SelectedItem="{Binding SelectedLayoutMode}" DisplayMemberPath="DisplayNameArabic" Width="200" Height="28" Margin="0,0,12,0"/>
-                                    <CheckBox Content="تنظيف العلامات المائية" IsChecked="{Binding CleanFaintWatermarks}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                    <CheckBox Content="تنسيق صارم للبيانات" IsChecked="{Binding UseStrictJsonSchema}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                    <CheckBox Content="استخراج سريع بدون تفكير مطوّل" IsChecked="{Binding DisableThinking}" VerticalAlignment="Center"/>
-                                </WrapPanel>
-
-                                <WrapPanel Margin="0,0,0,10" VerticalAlignment="Center">
-                                    <TextBlock Text="الخادم المحلي:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox ItemsSource="{Binding ServerPresetNames}" SelectedItem="{Binding SelectedServerPreset}" Width="190" Height="28" Margin="0,0,10,0"/>
-                                    <TextBlock Text="الرابط:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBox Text="{Binding BaseUrl}" Width="180" Height="28" FlowDirection="LeftToRight" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
-                                    <TextBlock Text="النموذج:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox ItemsSource="{Binding RecommendedModels}" Text="{Binding ModelName}" IsEditable="True" Width="145" Height="28" FlowDirection="LeftToRight" Margin="0,0,10,0"/>
-                                    <TextBlock Text="دقة الصورة:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox ItemsSource="{Binding ImageDetailOptions}" SelectedItem="{Binding SelectedImageDetailLabel}" Width="82" Height="28" Margin="0,0,10,0"/>
-                                    <TextBlock Text="أقصى بُعد:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBox Text="{Binding MaxInferenceEdgePx, Converter={StaticResource ArabicDigits}}" Width="58" Height="28" TextAlignment="Center" VerticalContentAlignment="Center"/>
+                                    <ComboBox ItemsSource="{Binding LayoutModeOptions}" SelectedItem="{Binding SelectedLayoutMode}" DisplayMemberPath="DisplayNameArabic" Width="210" Height="28" Margin="0,0,12,0"/>
+                                    <CheckBox Content="تنظيف العلامات المائية بالألوان" IsChecked="{Binding CleanFaintWatermarks}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 </WrapPanel>
 
                                 <WrapPanel Orientation="Horizontal">
-                                    <Button Content="فحص الاتصال" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding TestVlmConnectionCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="فحص محرك الرؤية المدمج" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding TestVisionEngineCommand}" Margin="0,0,8,0"/>
                                     <Button Content="استيراد نسخة احتياطية" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding ImportQuestionPackCommand}" Margin="0,0,8,0"/>
                                     <Button Content="حفظ نسخة احتياطية" Style="{StaticResource CalmSecondaryButtonStyle}" Command="{Binding ExportQuestionPackCommand}"/>
                                 </WrapPanel>

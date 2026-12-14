@@ -751,10 +751,107 @@ def render_ascii_layout_map(
     return "\n".join("".join(row) for row in grid)
 
 
-def segment_card(bgr: np.ndarray, matcher: AsciiGlyphMatcher) -> CardSegmentation:
+def detect_two_column_split_x(bgr: np.ndarray) -> int | None:
+    """Detect a clean vertical 2-column gutter in a Qiyas page (dense or sparse, with or without a center rule)
+    so Right Column (RTL 1st) and Left Column (RTL 2nd) are NEVER mixed up."""
+    h, w = bgr.shape[:2]
+    if w < 420 or h < 260:
+        return None
+
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    ink = gray < 225
+
+    mid = w // 2
+    left_has = ink[:, : max(1, mid - int(w * 0.06))].sum(axis=1) >= 6
+    right_has = ink[:, min(w - 1, mid + int(w * 0.06)) :].sum(axis=1) >= 6
+    left_rows = int(left_has.sum())
+    right_rows = int(right_has.sum())
+    active_rows = int((left_has | right_has).sum())
+
+    # Compare against ACTUAL text-bearing rows (handles sparse 2-column pages with a tall vertical divider!)
+    if active_rows < 36 or left_rows < active_rows * 0.32 or right_rows < active_rows * 0.32:
+        return None
+
+    col_ink = ink.sum(axis=0)
+    search_start = int(w * 0.37)
+    search_end = int(w * 0.63)
+    low_thresh = max(3, int(h * 0.018))
+    min_gutter = max(10, int(w * 0.014))
+
+    best_start, best_len = -1, 0
+    cur_start, cur_len, rule_allow = -1, 0, 0
+
+    for x in range(search_start, search_end + 1):
+        is_low = int(col_ink[x]) <= low_thresh
+        # Allow a printed center vertical divider rule up to 14px wide inside the gutter
+        if not is_low and cur_len >= 4 and rule_allow < 14:
+            rule_allow += 1
+            is_low = True
+        elif is_low:
+            rule_allow = 0
+
+        if is_low:
+            if cur_start < 0:
+                cur_start = x
+            cur_len += 1
+            if cur_len > best_len:
+                best_len = cur_len
+                best_start = cur_start
+        else:
+            cur_start, cur_len, rule_allow = -1, 0, 0
+
+    if best_len >= min_gutter and best_start >= 0:
+        return best_start + best_len // 2
+    return None
+
+
+def split_stacked_rich_card_bands(bgr: np.ndarray) -> list[tuple[int, int]]:
+    """If a tall page/column contains 2+ vertically stacked colored question cards (each with a `سؤال` pill),
+    return vertical (y1, y2) slice ranges in top-to-bottom order; otherwise return empty list."""
+    h, w = bgr.shape[:2]
+    if h < w * 0.72:
+        return []
+
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    teal = cv2.inRange(hsv, (74, 75, 32), (108, 255, 165))
+    teal_solid = cv2.morphologyEx(teal, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    # Pills sit on the right half of the column/page
+    teal_solid[:, : int(w * 0.48)] = 0
+    closed = cv2.morphologyEx(teal_solid, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 5)))
+    cnts, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    pill_ys: list[int] = []
+    for c in cnts:
+        x, y, cw, ch = cv2.boundingRect(c)
+        ar = cw / max(1, ch)
+        if 1.2 <= ar <= 5.8 and cw >= max(26, int(w * 0.055)) and ch >= 11 and ch <= int(h * 0.16):
+            pill_ys.append(y)
+
+    if len(pill_ys) < 2:
+        return []
+
+    pill_ys.sort()
+    # Deduplicate pills closer than 12% of page height
+    distinct_ys = [pill_ys[0]]
+    for y in pill_ys[1:]:
+        if y - distinct_ys[-1] >= max(80, int(h * 0.10)):
+            distinct_ys.append(y)
+
+    if len(distinct_ys) < 2:
+        return []
+
+    bands: list[tuple[int, int]] = []
+    for i, py in enumerate(distinct_ys):
+        y1 = max(0, py - 24) if i == 0 else max(0, int((distinct_ys[i - 1] + py) * 0.5) if (py - distinct_ys[i - 1]) < 140 else py - 22)
+        y2 = h if i + 1 == len(distinct_ys) else max(y1 + 20, distinct_ys[i + 1] - 18)
+        bands.append((y1, y2))
+    return bands
+
+
+def segment_card(bgr: np.ndarray, matcher: AsciiGlyphMatcher, strip_page_banners: bool = True) -> CardSegmentation:
     """Run full pixel-vision segmentation on an input PDF page or cropped Studio tile."""
     orig_h, orig_w = bgr.shape[:2]
-    card_rect = find_card_rect(bgr)
+    card_rect = find_card_rect(bgr) if strip_page_banners else (0, 0, orig_w, orig_h)
     cx1, cy1, cx2, cy2 = card_rect
     card_bgr = bgr[cy1:cy2, cx1:cx2]
     ch, cw = card_bgr.shape[:2]

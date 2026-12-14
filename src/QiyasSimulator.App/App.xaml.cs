@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using QiyasSimulator.App.Services;
@@ -9,7 +8,6 @@ using QiyasSimulator.Core.Interfaces;
 using QiyasSimulator.Data;
 using QiyasSimulator.Data.Repositories;
 using QiyasSimulator.Data.Seeding;
-using QiyasSimulator.Ingestion.Runtime;
 using QiyasSimulator.Ingestion.Services;
 
 namespace QiyasSimulator.App;
@@ -68,12 +66,10 @@ public partial class App : Application
         services.AddTransient<ExamAssembler>();
         services.AddScoped<ExamStateMachine>();
 
-        // Ingestion Layer (with built-in zero-setup managed Gemma 4 E2B runtime)
-        services.AddSingleton<HttpClient>(_ => new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
-        services.AddSingleton<EmbeddedGemmaRuntime>();
+        // Integrated Local Vision Ingestion Layer (Embedded Pixel-to-ASCII Vision + WinRT ar-SA OCR)
         services.AddSingleton<PdfPageRasterizer>();
         services.AddSingleton<DiagramCropper>();
-        services.AddSingleton<GemmaVlmClient>();
+        services.AddSingleton<PythonVisionClient>();
         services.AddSingleton<QuestionPackService>();
 
         // WPF Services & ViewModels (Single-Window Architecture)

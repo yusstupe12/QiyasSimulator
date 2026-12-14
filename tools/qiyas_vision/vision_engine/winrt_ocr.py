@@ -107,9 +107,9 @@ class WinRtArabicOcr:
 
         raw_lines = self._loop.run_until_complete(self._recognize_async(work))
 
-        # Map coordinates back to original unpadded/unscaled image space
+        # Map coordinates back to original unpadded/unscaled image space and collect all words per raw line
         scale = upscale if upscale > 1.01 else 1.0
-        result: list[OcrLine] = []
+        raw_mapped: list[OcrLine] = []
         for line_words in raw_lines:
             mapped: list[OcrWord] = []
             for txt, wx, wy, ww, wh in line_words:
@@ -122,16 +122,49 @@ class WinRtArabicOcr:
             if not mapped:
                 continue
 
-            # Sort words right-to-left (descending x center) for proper Arabic reading order
-            mapped.sort(key=lambda wd: -wd.cx)
             lx1 = min(wd.x for wd in mapped)
             ly1 = min(wd.y for wd in mapped)
             lx2 = max(wd.x2 for wd in mapped)
             ly2 = max(wd.y2 for wd in mapped)
-            text = " ".join(wd.text for wd in mapped).strip()
-            result.append(OcrLine(text=text, words=mapped, x=lx1, y=ly1, w=lx2 - lx1, h=ly2 - ly1))
+            raw_mapped.append(OcrLine(text="", words=mapped, x=lx1, y=ly1, w=lx2 - lx1, h=ly2 - ly1))
 
-        # Sort lines top-to-bottom
+        # CRITICAL RTL FIX: WinRT often splits one horizontal Arabic sentence into 2 separate OcrLines
+        # at nearly identical Y (e.g., left fragment y=42, right fragment y=44). Sorting by Y alone
+        # puts the LEFT half BEFORE the RIGHT half!
+        # Cluster lines sharing the same visual horizontal row, then sort ALL words right-to-left (-cx).
+        raw_mapped.sort(key=lambda ln: ln.y + ln.h * 0.5)
+        row_clusters: list[list[OcrLine]] = []
+        for ln in raw_mapped:
+            ln_cy = ln.y + ln.h * 0.5
+            placed = False
+            for cluster in row_clusters:
+                # Compare against vertical span of cluster
+                cy1 = min(c.y for c in cluster)
+                cy2 = max(c.y + c.h for c in cluster)
+                c_h = max(1.0, cy2 - cy1)
+                c_cy = (cy1 + cy2) * 0.5
+                overlap = min(cy2, ln.y + ln.h) - max(cy1, ln.y)
+                min_h = max(1.0, min(c_h, ln.h))
+                if (overlap >= 0.42 * min_h) or (abs(ln_cy - c_cy) <= 0.52 * min_h):
+                    cluster.append(ln)
+                    placed = True
+                    break
+            if not placed:
+                row_clusters.append([ln])
+
+        result: list[OcrLine] = []
+        for cluster in row_clusters:
+            all_words = [wd for ln in cluster for wd in ln.words]
+            # Strict Arabic RTL reading order: right-to-left by word horizontal center!
+            all_words.sort(key=lambda wd: -wd.cx)
+            lx1 = min(wd.x for wd in all_words)
+            ly1 = min(wd.y for wd in all_words)
+            lx2 = max(wd.x2 for wd in all_words)
+            ly2 = max(wd.y2 for wd in all_words)
+            text = " ".join(wd.text for wd in all_words).strip()
+            result.append(OcrLine(text=text, words=all_words, x=lx1, y=ly1, w=lx2 - lx1, h=ly2 - ly1))
+
+        # Sort merged visual rows strictly top-to-bottom
         result.sort(key=lambda ln: ln.y)
         return result
 

@@ -180,18 +180,22 @@ public sealed partial class SourcingViewModel : ObservableObject
 
         try
         {
+            // Live re-discover embedded qiyas_vision.exe or newly created .venv WITHOUT restarting Studio!
             _visionClient.PythonExecutablePath = PythonExePath.Trim();
             _visionClient.ScriptPath = VisionScriptPath.Trim();
+            _visionClient.RefreshDiscovery(forceRediscover: false);
+            PythonExePath = _visionClient.PythonExecutablePath;
+            VisionScriptPath = _visionClient.ScriptPath;
 
             var info = await _visionClient.CheckHealthAsync();
             IsEngineReady = info.Ok;
 
             if (info.Ok)
             {
-                VisionStatusBadge = "جاهز للعمل ✓";
+                VisionStatusBadge = info.IsEmbeddedExecutable ? "مدمج وجاهز ✓" : "جاهز للعمل ✓";
                 VisionSummaryText = ArabicDigits.Convert(
-                    $"محرك الرؤية الهجين نشط (قوالب الشارات: {info.BadgeTemplates}، قوالب الأرقام والرياضيات: {info.MathTemplates}، الخطوط: {info.FontsLoaded}، OCR: {info.OcrLanguage}، تهيئة في {info.InitMs} مللي ثانية — بدون GPU).");
-                AppendLog($"✓ فحص محرك الرؤية ناجح: {info.Engine} ({info.InitMs}ms).");
+                    $"{info.ActiveModeArabic} — قوالب الشارات: {info.BadgeTemplates}، قوالب الأرقام والرياضيات: {info.MathTemplates}، OCR: {info.OcrLanguage}، تهيئة في {info.InitMs} مللي ثانية (خفيف ومناسب للأجهزة الاقتصادية بدون GPU).");
+                AppendLog($"✓ فحص محرك الرؤية ناجح: {info.ActiveModeArabic} ({info.InitMs}ms).");
             }
             else
             {
@@ -297,6 +301,9 @@ public sealed partial class SourcingViewModel : ObservableObject
 
         _visionClient.PythonExecutablePath = PythonExePath.Trim();
         _visionClient.ScriptPath = VisionScriptPath.Trim();
+        _visionClient.RefreshDiscovery(forceRediscover: false);
+        PythonExePath = _visionClient.PythonExecutablePath;
+        VisionScriptPath = _visionClient.ScriptPath;
 
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -398,6 +405,8 @@ public sealed partial class SourcingViewModel : ObservableObject
         }
         finally
         {
+            // Release worker RAM immediately after batch completes (keeps memory minimal on budget 4 GB PCs)
+            _visionClient.StopWorker();
             IsRunning = false;
             IsPaused = false;
             _pauseTcs = null;

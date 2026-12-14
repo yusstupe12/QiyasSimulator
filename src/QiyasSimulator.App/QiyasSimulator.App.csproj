@@ -9,8 +9,8 @@
     <AssemblyName>QiyasSimulator.App</AssemblyName>
     <AssemblyTitle>محاكي اختبار قياس المحوسب</AssemblyTitle>
     <Product>محاكي قياس المحوسب</Product>
-    <Version>0.3.0</Version>
-    <FileVersion>0.3.0.0</FileVersion>
+    <Version>0.3.1</Version>
+    <FileVersion>0.3.1.0</FileVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
