@@ -191,30 +191,30 @@ class WinRtArabicOcr:
         if ch <= 0 or cw <= 0:
             return ""
 
-        # Normalize text height to ~34px (WinRT OCR's optimal Arabic character height!)
-        sc = float(np.clip(34.0 / max(1, ch), 0.45, 1.85))
+        # Normalize text height to ~28px (WinRT OCR's sweet spot for single Arabic words like جيد / تنخفض / قمح!)
+        sc = float(np.clip(28.0 / max(1, ch), 0.35, 1.85))
         nw = max(1, int(round(cw * sc)))
         nh = max(1, int(round(ch * sc)))
         interp = cv2.INTER_AREA if sc < 1.0 else cv2.INTER_CUBIC
         resized = cv2.resize(crop, (nw, nh), interpolation=interp)
 
-        pad_l = 24
-        gap = 46
-        canvas_w = pad_l + nw + gap + 190
-        canvas_h = max(nh + 44, 84)
+        pad_l = 28
+        gap = 38
+        canvas_w = pad_l + nw + gap + 240
+        canvas_h = max(nh + 44, 82)
         canvas = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
         y_off = (canvas_h - nh) // 2
         canvas.paste(Image.fromarray(cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)), (pad_l, y_off))
 
         draw = ImageDraw.Draw(canvas)
         anchor_x = pad_l + nw + gap
-        draw.text((anchor_x, max(2, y_off - 4)), "الجواب", fill=(20, 20, 20), font=self._anchor_font)
+        draw.text((anchor_x, max(2, y_off - 2)), "الإجابة هي", fill=(20, 20, 20), font=self._anchor_font)
 
         arr = cv2.cvtColor(np.array(canvas), cv2.COLOR_RGB2BGR)
         lines = self.recognize_lines(arr, upscale=1.0, pad_px=12)
 
         # Keep ONLY words whose horizontal center lies inside the real crop region (left of anchor)!
-        cutoff_x = pad_l + nw + gap * 0.55
+        cutoff_x = pad_l + nw + gap * 0.60
         kept_lines = []
         for ln in lines:
             kept_words = [wd.text for wd in ln.words if wd.cx < cutoff_x]

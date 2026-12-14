@@ -195,7 +195,7 @@ def detect_publisher_logo(card_bgr: np.ndarray) -> Rect | None:
         if len(rys) > 0:
             y2 = y2 + int(rys[-1]) + 8
 
-    return (max(0, x1 - 4), max(0, y1 - 4), min(w, x2 + 8), min(h, y2 + 6))
+    return (max(0, x1 - 4), max(0, y1 - 4), min(w, x2 + 2), min(h, y2 + 4))
 
 
 def detect_soal_badge(card_bgr: np.ndarray, logo_right_x: int) -> Rect | None:
@@ -449,30 +449,33 @@ def compute_option_and_stem_rects(
     layout: str,
 ) -> tuple[dict[str, Rect], Rect]:
     """Compute tight non-overlapping crop rectangles for each option (أ..د) and the question stem."""
-    logo_right = (logo_rect[2] + 6) if logo_rect else 0
+    logo_right = (logo_rect[2] + 4) if logo_rect else 0
     med_d = float(np.median([b.diameter for b in badges.values()]))
-    pad_b = max(4, int(med_d * 0.10))
+    # Tight 2px badge edge margin (circular badge mask handles exact disk exclusion so leading 'ا' / '٦' / '-' never clips!)
+    pad_b = 2
 
     opt_rects: dict[str, Rect] = {}
 
     if layout == "horizontal_row":
         bA, bB, bC, bD = badges["أ"], badges["ب"], badges["ج"], badges["د"]
         row_cy = float(np.median([b.cy for b in badges.values()]))
-        # Tight vertical window: captures superscripts (e.g. 10^{20}) while staying cleanly below stem/chart labels!
-        y1 = max(0, int(row_cy - med_d * 0.78))
-        y2 = min(card_h, int(row_cy + med_d * 0.80))
+        y1 = max(0, int(row_cy - med_d * 1.18))
+        y2 = min(card_h, int(row_cy + med_d * 0.82))
 
-        # Clamp y1 below the bottom of the soal badge if close
         if soal_rect is not None:
             y1 = max(y1, soal_rect[3] + 2)
 
-        opt_rects["أ"] = (min(bA.x - pad_b, bB.x2 + pad_b), y1, max(0, bA.x - pad_b), y2)
-        opt_rects["ب"] = (min(bB.x - pad_b, bC.x2 + pad_b), y1, max(0, bB.x - pad_b), y2)
-        opt_rects["ج"] = (min(bC.x - pad_b, bD.x2 + pad_b), y1, max(0, bC.x - pad_b), y2)
-        opt_rects["د"] = (max(logo_right, int(bD.x - (bC.x - bD.x2) * 0.95)), y1, max(0, bD.x - pad_b), y2)
+        opt_rects["أ"] = (min(bA.x - pad_b, bB.x2 + pad_b), y1, max(0, bA.x), y2)
+        opt_rects["ب"] = (min(bB.x - pad_b, bC.x2 + pad_b), y1, max(0, bB.x), y2)
+        opt_rects["ج"] = (min(bC.x - pad_b, bD.x2 + pad_b), y1, max(0, bC.x), y2)
+        # Only clamp Option د to logo_right if the publisher logo vertically overlaps the option row!
+        # (On cards like P53, the logo ends above the option row so د extends freely left without clipping "٣٠"!)
+        d_min_x = logo_right if (logo_rect is not None and logo_rect[3] > y1 + 10) else 0
+        d_left = max(d_min_x, int(bD.x - max(med_d * 2.8, (bC.x - bD.x2) * 1.45)))
+        opt_rects["د"] = (min(d_left, max(d_min_x, bD.x - 45)), y1, max(0, bD.x), y2)
 
-        # Stem sits above the option row
-        stem_y2 = max(10, int(min(b.y for b in badges.values()) - med_d * 0.25))
+        # Stem sits above the option row (give clearance for raised option exponents!)
+        stem_y2 = max(10, int(min(b.y for b in badges.values()) - med_d * 0.28))
         stem_rect = (logo_right, 0, card_w, stem_y2)
 
     elif layout == "grid_2x2":
@@ -490,8 +493,10 @@ def compute_option_and_stem_rects(
 
         # Allow stem_y2 slightly into the top gap above option text so stacked fraction denominators
         # (like \frac{3x7}{2} on Page 36 or \frac{11}{111} on Page 39) are never sliced off!
+        # Start stem_rect at x=0 (logo_rect is masked precisely inside _read_stem_region) so wide
+        # comparison rows below logo_rect.y2 (like P49 "٦٠% من ٤٠") are NEVER clipped on the left!
         stem_y2 = min(card_h, max(10, int(min(bA.y, bB.y) + med_d * 0.22)))
-        stem_rect = (logo_right, 0, card_w, stem_y2)
+        stem_rect = (0, 0, card_w, stem_y2)
 
     else:  # vertical_stack (e.g., pages 11, 23: options stacked vertically on right, diagram on left)
         ordered = [badges["أ"], badges["ب"], badges["ج"], badges["د"]]
@@ -584,18 +589,18 @@ def detect_diagram_region(
     #   Cue 3: Large closed circles / polygons (black-and-white pie charts on pages 16, 34; triangle on page 53)
     fg = remove_watermark_pixels_for_diagram(roi)
 
-    # Remove red copyright pixels anywhere in roi
+    # Suppress red copyright header in upper 28% of ROI while keeping red chart lines below it (e.g. Page 48!)
     rb, rg, rr = cv2.split(roi.astype(np.int16))
-    red_mask = (rr - rb > 42) & (rr - rg > 36) & (rr > 105)
-    fg[red_mask] = 0
+    red_top = (rr - rb > 40) & (rr - rg > 34) & (rr > 100)
+    top_cut = min(rh, max(0, int(h * 0.28) - top_search_y))
+    if top_cut > 0:
+        fg[:top_cut, :][red_top[:top_cut, :]] = 0
 
-    # --- Cue 1: Long straight structural lines (axes, table grid, horizontal bars, triangle edges) ---
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-    # Suppress pale watermarks before edge detection
     gray_clean = np.where(fg > 0, gray, 255).astype(np.uint8)
-    edges = cv2.Canny(gray_clean, 45, 130)
-    min_line_len = max(48, int(min(w, h) * 0.11))
-    lines = cv2.HoughLinesP(edges, 1, np.pi / 180.0, threshold=42, minLineLength=min_line_len, maxLineGap=6)
+    edges = cv2.Canny(gray_clean, 44, 128)
+    min_line_len = max(44, int(min(w, h) * 0.10))
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 180.0, threshold=40, minLineLength=min_line_len, maxLineGap=6)
 
     cue_mask = np.zeros((rh, rw), dtype=np.uint8)
     strong_line_count = 0
@@ -605,26 +610,24 @@ def detect_diagram_region(
             length = float(np.hypot(lx2 - lx1, ly2 - ly1))
             if length < min_line_len:
                 continue
-            # Ignore stray horizontal underlines/ellipses inside stem or stacked fraction bars
             angle = abs(np.degrees(np.arctan2(ly2 - ly1, lx2 - lx1)))
             is_horiz = angle < 6.0 or angle > 174.0
             is_vert = 84.0 < angle < 96.0
-            if is_horiz and length < max(95, int(w * 0.095)):
+            if is_horiz and length < max(90, int(w * 0.09)):
                 continue
             cv2.line(cue_mask, (lx1, ly1), (lx2, ly2), 255, 5)
-            if is_vert or not is_horiz or length >= max(125, int(w * 0.12)):
+            if is_vert or not is_horiz or length >= max(115, int(w * 0.11)):
                 strong_line_count += 1
 
     # --- Cue 2: Solid colored chart regions (vertical bars, horizontal bars, pie wedges) ---
     # Combine: (a) 13x13 block open for pie wedges/wide bars,
-    #          (b) 7x24 vertical bar open for slender blue/orange/green bar charts (Pages 18, 42, 44!),
-    #          (c) 24x7 horizontal bar open for horizontal bar charts.
-    # Thin Arabic letters vanish under ALL three kernels!
+    #          (b) 7x24 vertical bar open for slender blue/orange/green bar charts (Pages 18, 42, 44, 55!),
+    #          (c) 32x12 horizontal bar open for horizontal bar charts (rejects 7-9px Arabic text baselines!).
     hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
     sat_fg = ((hsv[:, :, 1] >= 42) & (hsv[:, :, 2] >= 55) & (hsv[:, :, 2] <= 245) & (fg > 0)).astype(np.uint8) * 255
     solid_block = cv2.morphologyEx(sat_fg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (13, 13)))
     solid_vbar = cv2.morphologyEx(sat_fg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 24)))
-    solid_hbar = cv2.morphologyEx(sat_fg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (24, 7)))
+    solid_hbar = cv2.morphologyEx(sat_fg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (32, 12)))
     solid_color = cv2.bitwise_or(solid_block, cv2.bitwise_or(solid_vbar, solid_hbar))
     solid_color_area = cv2.countNonZero(solid_color)
     if solid_color_area >= 700:
@@ -673,12 +676,12 @@ def detect_diagram_region(
     gy2 = max(b[3] for b in valid_boxes)
 
     # Expand moderately to capture axis labels, category labels below X-axis, chart title, and legend
-    # (while respecting search bounds and avoiding grabbing the main Arabic question stem to the right!)
+    # while keeping top & right padding disciplined so adjacent Arabic stem text (e.g. P16, P45, P51) is NEVER swallowed!
     _, text_ink = clean_card_watermarks(roi)
-    pad_l = min(gx1, max(58, int(w * 0.075)))
-    pad_r = min(rw - gx2, max(36, int(w * 0.045)))
-    pad_t = min(gy1, max(34, int(h * 0.085)))
-    pad_b = min(rh - gy2, max(44, int(h * 0.115)))
+    pad_l = min(gx1, max(54, int(w * 0.065)))
+    pad_r = min(rw - gx2, max(18, int(w * 0.022)))
+    pad_t = min(gy1, max(6, int(h * 0.010)))
+    pad_b = min(rh - gy2, max(38, int(h * 0.105)))
 
     ex1 = max(0, gx1 - pad_l)
     ey1 = max(0, gy1 - pad_t)
