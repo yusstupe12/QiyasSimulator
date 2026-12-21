@@ -21,10 +21,17 @@ public sealed class ExamAssembler
         HashSet<long> alreadyUsedQuestionIds,
         MstPerformanceBand? mstBand = null,
         int? overrideQuestionCount = null,
+        string? sourceFilter = null,
         CancellationToken ct = default)
     {
         int targetCount = Math.Max(1, overrideQuestionCount ?? section.QuestionCount);
         var allQuestions = await _questionBank.GetAllQuestionsAsync(ct: ct);
+        if (!string.IsNullOrWhiteSpace(sourceFilter))
+        {
+            allQuestions = allQuestions
+                .Where(q => string.Equals(q.SourcePdfName, sourceFilter, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
         var recentlyAttempted = await _questionBank.GetRecentlyAttemptedQuestionIdsAsync(3, ct);
 
         DomainFilterSpec filter = ParseFilter(section.DomainFilterJson);

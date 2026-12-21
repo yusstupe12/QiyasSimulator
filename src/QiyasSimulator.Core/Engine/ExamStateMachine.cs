@@ -9,6 +9,8 @@ public sealed class ExamStartOptions
     public required ExamBlueprint Blueprint { get; init; }
     public required string ExamineeName { get; init; }
     public ExamMode Mode { get; init; } = ExamMode.StrictHallSimulation;
+    public ExamDomainFocus DomainFocus { get; init; } = ExamDomainFocus.All;
+    public string? SourceFilter { get; init; }
     public bool SkipTutorial { get; init; }
     public bool SkipSurvey { get; init; }
     public int? CustomMinutesPerSection { get; init; }
@@ -29,6 +31,7 @@ public sealed class ExamStateMachine
     private bool _skipSurvey;
     private int? _customMinutesPerSection;
     private int? _customQuestionsPerSection;
+    private string? _sourceFilter;
     private MstPerformanceBand? _nextMstBand;
 
     public ExamStateMachine(
@@ -99,8 +102,12 @@ public sealed class ExamStateMachine
         _skipSurvey = allowSkips && options.SkipSurvey;
         _customMinutesPerSection = options.CustomMinutesPerSection;
         _customQuestionsPerSection = options.CustomQuestionsPerSection;
+        _sourceFilter = string.IsNullOrWhiteSpace(options.SourceFilter) ? null : options.SourceFilter.Trim();
 
-        foreach (var sec in options.Blueprint.Sections.OrderBy(s => s.SectionOrder))
+        var orderedSections = options.Blueprint.Sections.OrderBy(s => s.SectionOrder).ToList();
+        var effectiveSections = BuildEffectiveSections(orderedSections, options.DomainFocus);
+
+        foreach (var sec in effectiveSections)
         {
             int mins = _customMinutesPerSection ?? sec.DurationMinutes;
             _sections.Add(new RuntimeSectionState
@@ -112,13 +119,20 @@ public sealed class ExamStateMachine
             });
         }
 
+        string focusSuffix = options.DomainFocus switch
+        {
+            ExamDomainFocus.VerbalOnly => " (لفظي فقط)",
+            ExamDomainFocus.QuantitativeOnly => " (كمي فقط)",
+            _ => string.Empty
+        };
+
         bool skipTutorial = allowSkips && options.SkipTutorial;
         ExamPhase initialPhase = skipTutorial ? ExamPhase.InSection : ExamPhase.WelcomeAudioCheck;
 
         Session = new ExamSession
         {
             BlueprintId = options.Blueprint.Id,
-            BlueprintName = options.Blueprint.Name,
+            BlueprintName = $"{options.Blueprint.Name}{focusSuffix}",
             ExamineeName = string.IsNullOrWhiteSpace(options.ExamineeName) ? "المختبر" : options.ExamineeName.Trim(),
             Mode = options.Mode,
             StartedAt = DateTime.UtcNow,
@@ -255,6 +269,7 @@ public sealed class ExamStateMachine
                 _usedQuestionIds,
                 bandToUse,
                 _customQuestionsPerSection,
+                _sourceFilter,
                 ct);
             if (secState.Questions.Count == 0)
                 throw new InvalidOperationException($"لا توجد أسئلة كافية في بنك الأسئلة للقسم «{secState.Section.Title}». يرجى إضافة أو استيراد أسئلة أولاً.");
@@ -604,6 +619,54 @@ public sealed class ExamStateMachine
         FinalReport = _telemetryCalculator.BuildReport(Session, Blueprint, _sections);
         RaiseStateChanged();
         return FinalReport;
+    }
+
+    private static List<BlueprintSection> BuildEffectiveSections(
+        List<BlueprintSection> orderedSections,
+        ExamDomainFocus focus)
+    {
+        if (focus == ExamDomainFocus.All)
+            return orderedSections;
+
+        bool isVerbal = focus == ExamDomainFocus.VerbalOnly;
+        string domainLabel = isVerbal ? "لفظي" : "كمي";
+        string domainJson = isVerbal
+            ? "{\"domains\":[\"لفظي\"],\"includeStimulusGroups\":true}"
+            : "{\"domains\":[\"كمي\"]}";
+
+        // Drop Listening sections when testing Verbal-only or Quantitative-only
+        var nonListening = orderedSections.Where(s => s.SectionType != SectionType.Listening).ToList();
+        if (nonListening.Count == 0)
+            nonListening = orderedSections;
+
+        // If the blueprint has multiple mixed sections (like Quick Sim / Full Qudrat),
+        // prefer its sections matching the chosen domain; if none match (e.g. custom single section), convert them all!
+        var targetType = isVerbal ? SectionType.Verbal : SectionType.Quantitative;
+        var matching = nonListening.Where(s => s.SectionType == targetType).ToList();
+        var sourceList = matching.Count > 0 ? matching : nonListening;
+
+        var effective = new List<BlueprintSection>(sourceList.Count);
+        for (int i = 0; i < sourceList.Count; i++)
+        {
+            var src = sourceList[i];
+            effective.Add(new BlueprintSection
+            {
+                Id = src.Id,
+                BlueprintId = src.BlueprintId,
+                SectionOrder = i + 1,
+                Title = sourceList.Count == 1
+                    ? $"قسم {domainLabel}"
+                    : $"القسم {i + 1}: {domainLabel}",
+                SectionType = targetType,
+                DurationMinutes = src.DurationMinutes,
+                QuestionCount = src.QuestionCount,
+                AllowFormulas = !isVerbal,
+                AllowReview = src.AllowReview,
+                DomainFilterJson = domainJson
+            });
+        }
+
+        return effective;
     }
 
     private void RaiseStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);

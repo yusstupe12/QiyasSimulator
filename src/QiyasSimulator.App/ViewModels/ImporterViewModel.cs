@@ -195,6 +195,7 @@ public sealed partial class ImporterViewModel : ObservableObject
             int processed = 0;
             int skippedNonQuestion = 0;
             int extractedCount = 0;
+            string pendingTrailingPassage = string.Empty;
             foreach (var tile in tiles)
             {
                 ct.ThrowIfCancellationRequested();
@@ -210,19 +211,52 @@ public sealed partial class ImporterViewModel : ObservableObject
 
                 if (outcome.Succeeded && outcome.ParsedResult is not null)
                 {
+                    string trailing = outcome.ParsedResult.TrailingStimulusText?.Trim() ?? string.Empty;
                     if (!outcome.ParsedResult.IsQuestionPage || outcome.ParsedResult.Questions.Count == 0)
                     {
-                        skippedNonQuestion++;
+                        if (!string.IsNullOrWhiteSpace(trailing))
+                        {
+                            pendingTrailingPassage = string.IsNullOrWhiteSpace(pendingTrailingPassage)
+                                ? trailing
+                                : $"{pendingTrailingPassage}\n\n{trailing}";
+                        }
+                        else
+                        {
+                            skippedNonQuestion++;
+                        }
                     }
                     else
                     {
+                        bool consumedPending = false;
                         foreach (var q in outcome.ParsedResult.Questions)
                         {
-                            var vm = CreateVerificationItem(fileName, tile, outcome.ParsedResult.StimulusText, q);
+                            string qStim = !string.IsNullOrWhiteSpace(q.StimulusText)
+                                ? q.StimulusText.Trim()
+                                : (outcome.ParsedResult.StimulusText?.Trim() ?? string.Empty);
+                            if (!string.IsNullOrWhiteSpace(pendingTrailingPassage) &&
+                                string.Equals(q.SubSkill, "استيعاب المقروء", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (string.IsNullOrWhiteSpace(qStim))
+                                {
+                                    qStim = pendingTrailingPassage;
+                                    consumedPending = true;
+                                }
+                                else if (!qStim.Contains(pendingTrailingPassage[..Math.Min(35, pendingTrailingPassage.Length)], StringComparison.Ordinal) &&
+                                         (qStim.StartsWith("2", StringComparison.Ordinal) || qStim.StartsWith("٢", StringComparison.Ordinal)))
+                                {
+                                    qStim = $"{pendingTrailingPassage}\n\n{qStim}";
+                                    consumedPending = true;
+                                }
+                            }
+                            var vm = CreateVerificationItem(fileName, tile, qStim, q);
                             VerificationQueue.Add(vm);
                             SelectedItem ??= vm;
                             extractedCount++;
                         }
+                        if (consumedPending || !string.IsNullOrWhiteSpace(outcome.ParsedResult.StimulusText))
+                            pendingTrailingPassage = string.Empty;
+                        if (!string.IsNullOrWhiteSpace(trailing))
+                            pendingTrailingPassage = trailing;
                     }
                 }
                 else
@@ -410,19 +444,31 @@ public sealed partial class ImporterViewModel : ObservableObject
             : null;
     }
 
+    private readonly Dictionary<string, long> _savedStimulusCache = new(StringComparer.Ordinal);
+
     private async Task SaveVerificationItemAsync(VerificationItemViewModel item)
     {
         if (item.IsApproved) return;
 
         long? stimulusId = null;
-        if (!string.IsNullOrWhiteSpace(item.StimulusText))
+        string trimmedStim = item.StimulusText.Trim();
+        if (!string.IsNullOrWhiteSpace(trimmedStim))
         {
-            stimulusId = await _questionRepo.SaveStimulusAsync(new Stimulus
+            if (_savedStimulusCache.TryGetValue(trimmedStim, out long cachedId))
             {
-                Type = StimulusType.ReadingPassage,
-                Title = "نص استيعاب مقروء",
-                ContentArabic = item.StimulusText.Trim()
-            });
+                stimulusId = cachedId;
+            }
+            else
+            {
+                long newId = await _questionRepo.SaveStimulusAsync(new Stimulus
+                {
+                    Type = StimulusType.ReadingPassage,
+                    Title = "نص استيعاب مقروء",
+                    ContentArabic = trimmedStim
+                });
+                _savedStimulusCache[trimmedStim] = newId;
+                stimulusId = newId;
+            }
         }
 
         string? diagPath = item.HasDiagram ? item.CroppedDiagramRelativePath : null;
@@ -432,6 +478,20 @@ public sealed partial class ImporterViewModel : ObservableObject
                 item.MasterImagePath, item.BboxYMin, item.BboxXMin, item.BboxYMax, item.BboxXMax, 12);
             item.CroppedDiagramRelativePath = diagPath;
         }
+
+        var options = new List<QuestionOption>(4);
+        void AddOpt(string lbl, int order, string rawText)
+        {
+            string t = rawText.Trim();
+            if (!string.IsNullOrWhiteSpace(t))
+                options.Add(new QuestionOption { Label = lbl, OptionOrder = order, OptionText = t });
+        }
+        AddOpt("أ", 1, item.OptionA);
+        AddOpt("ب", 2, item.OptionB);
+        AddOpt("ج", 3, item.OptionC);
+        AddOpt("د", 4, item.OptionD);
+        if (options.Count == 0)
+            options.Add(new QuestionOption { Label = "أ", OptionOrder = 1, OptionText = "—" });
 
         var question = new Question
         {
@@ -448,13 +508,7 @@ public sealed partial class ImporterViewModel : ObservableObject
             ExplanationText = item.ExplanationText.Trim(),
             SourcePdfName = item.SourcePdfName,
             CreatedAt = DateTime.UtcNow,
-            Options =
-            [
-                new QuestionOption { Label = "أ", OptionOrder = 1, OptionText = item.OptionA.Trim() },
-                new QuestionOption { Label = "ب", OptionOrder = 2, OptionText = item.OptionB.Trim() },
-                new QuestionOption { Label = "ج", OptionOrder = 3, OptionText = item.OptionC.Trim() },
-                new QuestionOption { Label = "د", OptionOrder = 4, OptionText = item.OptionD.Trim() }
-            ]
+            Options = options
         };
 
         await _questionRepo.SaveQuestionAsync(question);

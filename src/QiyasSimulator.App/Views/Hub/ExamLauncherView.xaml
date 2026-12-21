@@ -32,7 +32,7 @@
             </Grid>
         </Border>
 
-        <!-- Centered Single Column (MaxWidth 480) with Generous Breathing Space (>= 60% empty canvas) -->
+        <!-- Centered Single Column (MaxWidth 480) with Generous Breathing Space -->
         <Grid Grid.Row="1" Margin="24">
             <Border MaxWidth="480"
                     Width="460"
@@ -42,23 +42,23 @@
                     BorderBrush="{StaticResource QiyasSoftBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="4"
-                    Padding="34,32">
+                    Padding="34,28">
                 <StackPanel>
                     <!-- Control 1: Student Name (Clean, Empty, Editable, Persisted to SQLite) -->
                     <TextBlock Text="الاسم"
                                FontSize="13.5"
                                FontWeight="Bold"
                                Foreground="{StaticResource QiyasUtilityTextBrush}"
-                               Margin="0,0,0,7"/>
-                    <Grid Margin="0,0,0,22">
+                               Margin="0,0,0,6"/>
+                    <Grid Margin="0,0,0,16">
                         <TextBox x:Name="ExamineeNameBox"
                                  Text="{Binding ExamineeName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  IsReadOnly="False"
                                  IsEnabled="True"
                                  Focusable="True"
-                                 Height="40"
+                                 Height="38"
                                  FontSize="14.5"
-                                 Padding="10,8"
+                                 Padding="10,7"
                                  VerticalContentAlignment="Center"
                                  BorderBrush="#B8CFE6"
                                  BorderThickness="1"
@@ -78,19 +78,115 @@
                                FontSize="13.5"
                                FontWeight="Bold"
                                Foreground="{StaticResource QiyasUtilityTextBrush}"
-                               Margin="0,0,0,7"/>
+                               Margin="0,0,0,6"/>
                     <ComboBox ItemsSource="{Binding Blueprints}"
                               SelectedItem="{Binding SelectedBlueprint}"
                               DisplayMemberPath="Name"
-                              Height="40"
+                              Height="38"
                               FontSize="14"
-                              Padding="10,6"
+                              Padding="10,5"
                               VerticalContentAlignment="Center"
                               BorderBrush="#B8CFE6"
-                              Margin="0,0,0,18"/>
+                              Margin="0,0,0,14"/>
 
-                    <!-- Revealed ONLY when "قسم تدريبي مخصص" is chosen -->
-                    <Grid Margin="0,-6,0,18" Visibility="{Binding ShowCustomSectionPanel, Converter={StaticResource BoolToVis}}">
+                    <!-- Control 3: Domain Focus Selector (All / Verbal Only / Quantitative Only) -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="نطاق الأسئلة"
+                                   DockPanel.Dock="Right"
+                                   FontSize="13.5"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource QiyasUtilityTextBrush}"/>
+                        <TextBlock Text="{Binding BankAvailabilitySummary}"
+                                   DockPanel.Dock="Left"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="#5B728A"/>
+                    </DockPanel>
+                    <Border BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Margin="0,0,0,14">
+                        <UniformGrid Columns="3" Height="36">
+                            <Button Content="شامل"
+                                    Command="{Binding SelectAllDomainsCommand}"
+                                    Cursor="Hand"
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    BorderThickness="0">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#FFFFFF"/>
+                                        <Setter Property="Foreground" Value="#1E4166"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAllDomains}" Value="True">
+                                                <Setter Property="Background" Value="#4C7AA6"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <Button Content="لفظي فقط"
+                                    Command="{Binding SelectVerbalOnlyCommand}"
+                                    Cursor="Hand"
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    BorderThickness="1,0,0,0"
+                                    BorderBrush="#B8CFE6">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#FFFFFF"/>
+                                        <Setter Property="Foreground" Value="#1E4166"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsVerbalOnly}" Value="True">
+                                                <Setter Property="Background" Value="#4C7AA6"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <Button Content="كمي فقط"
+                                    Command="{Binding SelectQuantOnlyCommand}"
+                                    Cursor="Hand"
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    BorderThickness="1,0,0,0"
+                                    BorderBrush="#B8CFE6">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#FFFFFF"/>
+                                        <Setter Property="Foreground" Value="#1E4166"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsQuantOnly}" Value="True">
+                                                <Setter Property="Background" Value="#4C7AA6"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </UniformGrid>
+                    </Border>
+
+                    <!-- Optional Source Filter (visible only when user has imported multiple PDF/question sources) -->
+                    <StackPanel Margin="0,0,0,14" Visibility="{Binding ShowSourceFilter, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="مصدر الأسئلة"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource QiyasUtilityTextBrush}"
+                                   Margin="0,0,0,5"/>
+                        <ComboBox ItemsSource="{Binding SourceOptions}"
+                                  SelectedItem="{Binding SelectedSourceOption}"
+                                  Height="36"
+                                  FontSize="13.5"
+                                  Padding="10,4"
+                                  VerticalContentAlignment="Center"
+                                  BorderBrush="#B8CFE6"/>
+                    </StackPanel>
+
+                    <!-- Revealed when "قسم تدريبي مخصص" is chosen -->
+                    <Grid Margin="0,-2,0,14" Visibility="{Binding ShowCustomSectionPanel, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="14"/>
@@ -108,9 +204,9 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Control 3: Clean 2-Button Mode Toggle (ZERO paragraphs underneath) -->
-                    <Border BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Margin="0,4,0,24">
-                        <UniformGrid Columns="2" Height="38">
+                    <!-- Control 4: Clean 2-Button Mode Toggle -->
+                    <Border BorderBrush="#B8CFE6" BorderThickness="1" CornerRadius="3" Margin="0,2,0,20">
+                        <UniformGrid Columns="2" Height="36">
                             <Button Content="محاكاة حقيقية"
                                     Command="{Binding SelectStrictModeCommand}"
                                     Cursor="Hand"
@@ -154,14 +250,15 @@
                         </UniformGrid>
                     </Border>
 
-                    <!-- Validation message (only if name left empty on click) -->
+                    <!-- Validation message -->
                     <TextBlock Text="{Binding ValidationMessage}"
                                Foreground="{StaticResource QiyasIncompleteRedBrush}"
                                FontSize="12.5"
-                               Margin="0,-14,0,12"
+                               TextWrapping="Wrap"
+                               Margin="0,-12,0,12"
                                Visibility="{Binding ValidationMessage, Converter={StaticResource StringNotEmptyToVis}}"/>
 
-                    <!-- Control 4: Single Primary Steel-Blue Start Button -->
+                    <!-- Control 5: Single Primary Steel-Blue Start Button -->
                     <Button Content="بدء الاختبار"
                             Style="{StaticResource CalmPrimaryButtonStyle}"
                             Height="44"

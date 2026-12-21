@@ -44,6 +44,7 @@ from .card_segmenter import (
     split_stacked_rich_card_bands,
 )
 from .watermark_cleaner import clean_card_watermarks
+from .verbal_sheet_parser import extract_verbal_sheet, looks_like_colored_verbal_sheet
 from .winrt_ocr import OcrLine, WinRtArabicOcr
 
 MAX_WORK_EDGE = 1650  # Budget-PC friendly working resolution cap (~2.5x lower RAM & ~2x faster CPU!)
@@ -242,7 +243,11 @@ class QiyasVisionPipeline:
                 # Verify it's not a single comparison card (`قارن بين`) which has a small gap between right & left options!
                 single_probe = segment_card(bgr, self.matcher)
                 body_gray = cv2.cvtColor(body, cv2.COLOR_BGR2GRAY)
-                if not single_probe.is_rich_card and not self._looks_like_answer_sheet(body_gray):
+                if (
+                    not single_probe.is_rich_card
+                    and not self._looks_like_answer_sheet(body_gray)
+                    and not looks_like_colored_verbal_sheet(bgr)
+                ):
                     overlap = max(8, int(body.shape[1] * 0.025))
                     right_col = body[:, max(0, split_x - overlap) :]
                     left_col = body[:, : min(body.shape[1], split_x + overlap)]
@@ -266,7 +271,8 @@ class QiyasVisionPipeline:
                         )
 
         # 2. Check for 2+ vertically stacked rich colored cards inside this page/column (top-to-bottom order!)
-        if depth <= 1:
+        #    Skip for colored verbal sheets (like Ehab Crash Course) whose top/bottom banners are NOT stacked cards!
+        if depth <= 1 and not looks_like_colored_verbal_sheet(bgr):
             stacked_bands = split_stacked_rich_card_bands(bgr)
             if len(stacked_bands) >= 2:
                 all_questions: list[dict[str, Any]] = []
@@ -301,6 +307,14 @@ class QiyasVisionPipeline:
                 "ascii_layout": seg.ascii_layout_map,
             }
             return result, f"rich_card:{seg.layout_type}", meta
+
+        # 3.5. Dedicated Verbal / Multi-Color Highlighted Question Sheet Parser (e.g., Ehab Crash Course!)
+        if looks_like_colored_verbal_sheet(bgr):
+            gray_v = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+            if not self._looks_like_answer_sheet(gray_v):
+                v_res = extract_verbal_sheet(bgr, self.ocr)
+                if v_res.get("is_question_page"):
+                    return v_res, f"verbal_sheet({len(v_res.get('questions', []))})", {}
 
         # 4. General document / plain-text multi-question fallback
         result = self._extract_general_document(bgr, seg, clean_watermarks)

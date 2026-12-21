@@ -17,6 +17,13 @@ public enum ExamMode
     GuidedPractice = 1
 }
 
+public enum ExamDomainFocus
+{
+    All = 0,
+    VerbalOnly = 1,
+    QuantitativeOnly = 2
+}
+
 public enum SectionType
 {
     Standard = 0,

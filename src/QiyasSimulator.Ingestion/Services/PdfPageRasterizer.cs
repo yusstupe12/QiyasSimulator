@@ -520,6 +520,27 @@ public sealed class PdfPageRasterizer
         if (anyActiveRows < 40 || leftActiveRows < anyActiveRows * 0.32 || rightActiveRows < anyActiveRows * 0.32)
             return null;
 
+        // Guard: Single-column colored verbal sheets (e.g., Ehab Crash Course with red stems & highlights)
+        // often have wide horizontal option spacing that mimics a center gap — never split them into 2 columns!
+        int redMiddleHits = 0;
+        contentImg.ProcessPixelRows(accessor =>
+        {
+            int xStart = (int)(w * 0.36);
+            int xEnd = (int)(w * 0.64);
+            for (int y = (int)(h * 0.12); y < (int)(h * 0.88); y += 2)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (int x = xStart; x <= xEnd; x += 2)
+                {
+                    var p = row[x];
+                    if (p.R >= 115 && (p.R - p.G) >= 40 && (p.R - p.B) >= 40 && p.G < 145 && p.B < 145)
+                        redMiddleHits++;
+                }
+            }
+        });
+        if (redMiddleHits >= 60)
+            return null;
+
         int searchStart = (int)(w * 0.37);
         int searchEnd = (int)(w * 0.63);
         int lowInkThreshold = Math.Max(3, (int)(h * 0.018));

@@ -23,6 +23,9 @@ public sealed class VlmPageExtractionResult
     [JsonPropertyName("stimulus_text")]
     public string StimulusText { get; set; } = string.Empty;
 
+    [JsonPropertyName("trailing_stimulus_text")]
+    public string TrailingStimulusText { get; set; } = string.Empty;
+
     [JsonPropertyName("questions")]
     public List<VlmExtractedQuestionDto> Questions { get; set; } = new();
 }
@@ -43,6 +46,9 @@ public sealed class VlmExtractedQuestionDto
 
     [JsonPropertyName("stem")]
     public string Stem { get; set; } = string.Empty;
+
+    [JsonPropertyName("stimulus_text")]
+    public string? StimulusText { get; set; }
 
     [JsonPropertyName("option_a")]
     public string OptionA { get; set; } = string.Empty;
